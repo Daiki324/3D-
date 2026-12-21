@@ -1,15 +1,15 @@
 /* Gesture distances are normalized independently of the input surface. Positive y is down. */
 const Strokes = (() => {
   const shots = {
-    JUMP_SMASH: { label: 'ジャンプスマッシュ', animation: 'SMASH', color: '#fbbf24', depth: [3.55, 4.80], time: [0.66, 0.47] },
-    SMASH: { label: 'スマッシュ', animation: 'SMASH', color: '#fb7185', depth: [3.55, 4.85], time: [0.74, 0.56] },
-    HALF_SMASH: { label: 'ハーフスマッシュ', animation: 'SMASH', color: '#fb923c', depth: [3.30, 4.55], time: [0.85, 0.69] },
-    DRIVE: { label: 'ドライブ', animation: 'DRIVE', color: '#facc15', depth: [4.3, 5.75], time: [1.03, 0.76] },
-    HIGH_CLEAR: { label: 'ハイクリア', animation: 'CLEAR', color: '#38bdf8', depth: [5.45, 6.31], time: [1.42, 1.62] },
-    LOB: { label: 'ロブ', animation: 'LIFT', color: '#22d3ee', depth: [4.8, 6.03], time: [1.32, 1.51] },
-    CUT: { label: 'カット', animation: 'DROP', color: '#a78bfa', depth: [1.32, 2.21], time: [0.84, 0.77] },
-    DROP: { label: 'ドロップ', animation: 'DROP', color: '#2dd4bf', depth: [1.55, 2.75], time: [0.95, 0.86] },
-    HAIRPIN: { label: 'ヘアピン', animation: 'DROP', color: '#34d399', depth: [0.48, 1.12], time: [0.73, 0.64] },
+    JUMP_SMASH: { label: 'ジャンプスマッシュ', animation: 'SMASH', color: '#fbbf24', depth: [3.55, 4.80], loft: null },
+    SMASH: { label: 'スマッシュ', animation: 'SMASH', color: '#fb7185', depth: [3.55, 4.85], loft: null },
+    HALF_SMASH: { label: 'ハーフスマッシュ', animation: 'SMASH', color: '#fb923c', depth: [3.30, 4.55], loft: null },
+    DRIVE: { label: 'ドライブ', animation: 'DRIVE', color: '#facc15', depth: [4.3, 5.75], loft: [12, 6] },
+    HIGH_CLEAR: { label: 'ハイクリア', animation: 'CLEAR', color: '#38bdf8', depth: [5.45, 6.87], loft: [42, 49] },
+    LOB: { label: 'ロブ', animation: 'LIFT', color: '#22d3ee', depth: [4.8, 6.03], loft: [49, 54] },
+    CUT: { label: 'カット', animation: 'DROP', color: '#a78bfa', depth: [1.32, 2.21], loft: [19, 13] },
+    DROP: { label: 'ドロップ', animation: 'DROP', color: '#2dd4bf', depth: [1.55, 2.75], loft: [25, 17] },
+    HAIRPIN: { label: 'ヘアピン', animation: 'DROP', color: '#34d399', depth: [0.48, 1.12], loft: [47, 33] },
   };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const lerp = ([start, end], p) => start + (end - start) * p;
@@ -70,7 +70,7 @@ const Strokes = (() => {
     return {
       x: stroke.aim * (halfWidth - 0.32),
       depth: lerp(shot.depth, stroke.power),
-      time: lerp(shot.time, stroke.power),
+      loft: shot.loft ? lerp(shot.loft, stroke.power) : null,
     };
   }
 

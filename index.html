@@ -2,27 +2,40 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>エアロシャトル 3D｜バドミントン</title>
   <link rel="stylesheet" href="./utilities.css">
   <script src="./vendor/three.min.js"></script>
   <style>
-    body {
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
       margin: 0;
       overflow: hidden;
+      overscroll-behavior: none;
       background: #07090d;
+    }
+
+    body {
       color: #f8fafc;
       font-family: system-ui, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
       user-select: none;
     }
 
     #game-container {
-      position: relative;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
+      position: fixed;
+      top: var(--view-top, 0px);
+      left: var(--view-left, 0px);
+      width: var(--view-width, 100%);
+      height: var(--view-height, 100%);
       overflow: hidden;
-      touch-action: none;
     }
 
     #three-canvas, #draw-canvas {
@@ -33,7 +46,7 @@
       height: 100%;
     }
 
-    #three-canvas { cursor: crosshair; outline: none; }
+    #three-canvas { cursor: crosshair; outline: none; touch-action: none; }
     #draw-canvas { pointer-events: none; }
 
     .glass-dark {
@@ -44,9 +57,9 @@
     #game-hud {
       position: absolute;
       z-index: 10;
-      top: max(8px, env(safe-area-inset-top));
-      left: max(8px, env(safe-area-inset-left));
-      right: max(8px, env(safe-area-inset-right));
+      top: max(8px, var(--safe-top));
+      left: max(8px, var(--safe-left));
+      right: max(8px, var(--safe-right));
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: start;
@@ -92,7 +105,7 @@
     }
 
     #joystick-base {
-      width: clamp(72px, 13vw, 100px);
+      width: clamp(72px, calc(var(--view-width, 100vw) * 0.13), 100px);
       aspect-ratio: 1;
       border: 1px solid rgba(125, 211, 252, 0.64);
       background: rgba(10, 14, 22, 0.56);
@@ -119,8 +132,8 @@
     }
 
     #jump-btn-right {
-      bottom: max(12px, env(safe-area-inset-bottom));
-      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, var(--safe-bottom));
+      right: max(12px, var(--safe-right));
       width: 60px;
       aspect-ratio: 1;
       background: rgba(85, 55, 13, 0.85);
@@ -135,10 +148,10 @@
     #tutorial {
       position: absolute;
       z-index: 12;
-      left: 50%;
-      top: max(62px, calc(env(safe-area-inset-top) + 54px));
+      left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+      top: max(62px, calc(var(--safe-top) + 54px));
       transform: translateX(-50%);
-      width: min(365px, calc(100vw - 24px));
+      width: min(365px, calc(100% - var(--safe-left) - var(--safe-right) - 24px));
       padding: 8px 12px;
       border-radius: 12px;
       pointer-events: none;
@@ -152,12 +165,19 @@
     #tutorial-skip { min-height: 32px; pointer-events: auto; }
 
     #guide-modal {
-      max-width: min(610px, calc(100% - 20px));
-      max-height: min(90dvh, 720px);
-      margin: auto;
+      position: fixed;
+      inset: auto;
+      left: calc(var(--view-left, 0px) + (var(--view-width, 100vw) + var(--safe-left) - var(--safe-right)) / 2);
+      top: calc(var(--view-top, 0px) + (var(--view-height, 100vh) + var(--safe-top) - var(--safe-bottom)) / 2);
+      transform: translate(-50%, -50%);
+      width: min(610px, calc(var(--view-width, 100vw) - var(--safe-left) - var(--safe-right) - 20px));
+      max-height: min(720px, calc(var(--view-height, 100vh) - var(--safe-top) - var(--safe-bottom) - 20px));
+      margin: 0;
       padding: 16px;
       border-radius: 16px;
       color: #f8fafc;
+      overflow: auto;
+      overscroll-behavior: contain;
     }
 
     #guide-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
@@ -165,13 +185,11 @@
     @media (any-pointer: coarse) {
       .keyboard-only { display: none; }
     }
-    @media (max-width: 620px) {
-      #game-hud { grid-template-columns: 1fr auto; align-items: start; gap: 3px 6px; }
-      .scoreboard { width: fit-content; }
-      .hud-message { grid-row: 2; grid-column: 1 / -1; }
-      .game-button { padding-inline: 6px; }
-      #tutorial { top: max(75px, calc(env(safe-area-inset-top) + 67px)); }
-    }
+    .compact #game-hud { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; }
+    .compact .scoreboard { width: fit-content; }
+    .compact .hud-message { grid-row: 2; grid-column: 1 / -1; }
+    .compact .game-button { padding-inline: 6px; }
+    .compact #tutorial { top: max(75px, calc(var(--safe-top) + 67px)); }
   </style>
 </head>
 <body>
@@ -239,6 +257,7 @@
   <script src="./athlete-heads.js"></script>
   <script src="./athlete.js"></script>
   <script src="./strokes.js"></script>
+  <script src="./shuttle-physics.js"></script>
   <script>
     /**
      * AERO-SHUTTLE 3D — TPS Gesture Badminton
@@ -368,10 +387,7 @@
     const COURT_L = 13.4;     // Full length
     const HALF_W = COURT_W / 2;
     const HALF_L = COURT_L / 2;
-    const NET_H = 1.55;
-    const GRAVITY = 9.81;
-    const SHUTTLE_DRAG = 0.26;
-    const SHUTTLE_FLOOR = 0.065;
+    const courtNet = ShuttlePhysics.makeNet(COURT_W, 1.55);
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
@@ -387,6 +403,7 @@
       cameraShake: 0,
       queuedStroke: null,
       pendingHit: null,
+      landing: null,
 
       // Player physics
       player: {
@@ -464,10 +481,9 @@
     // =========================================================================
     // 3. THREE.JS SCENE SETUP (Dark Modern Arena)
     // =========================================================================
+    const gameContainer = document.getElementById('game-container');
     const threeCanvas = document.getElementById('three-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -477,7 +493,8 @@
     scene.background = new THREE.Color('#07090e');
     scene.fog = new THREE.FogExp2('#07090e', 0.028);
 
-    const camera = new THREE.PerspectiveCamera(53, window.innerWidth / window.innerHeight, 0.1, 100);
+    const baseCameraFov = 53;
+    const camera = new THREE.PerspectiveCamera(baseCameraFov, 1, 0.1, 100);
     camera.position.set(0, 3.52, 9.25);
     camera.lookAt(0, 0.85, -1.5);
 
@@ -619,12 +636,13 @@
       const group = new THREE.Group();
 
       const postMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.65, roughness: 0.3 });
-      const postGeo = new THREE.CylinderGeometry(0.045, 0.045, NET_H + 0.08, 12);
+      const { width, height, bottom, top, post, tape: netTape } = courtNet;
+      const postGeo = new THREE.CylinderGeometry(post.radius, post.radius, post.height, 12);
       const leftPost = new THREE.Mesh(postGeo, postMat);
-      leftPost.position.set(-HALF_W - 0.15, (NET_H + 0.08) / 2, 0);
+      leftPost.position.set(-post.x, post.height / 2, 0);
       leftPost.castShadow = true;
       const rightPost = leftPost.clone();
-      rightPost.position.x = HALF_W + 0.15;
+      rightPost.position.x = post.x;
       group.add(leftPost, rightPost);
 
       // Net mesh texture
@@ -646,23 +664,22 @@
       netTex.wrapT = THREE.RepeatWrapping;
       netTex.repeat.set(4, 1);
 
-      const netHeight = 0.76;
       const netMat = new THREE.MeshBasicMaterial({
         map: netTex,
         transparent: true,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(COURT_W + 0.3, netHeight), netMat);
-      netMesh.position.set(0, NET_H - netHeight / 2, 0);
+      const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), netMat);
+      netMesh.position.set(0, bottom + height / 2, 0);
       group.add(netMesh);
 
       // Top White Tape
       const tape = new THREE.Mesh(
-        new THREE.BoxGeometry(COURT_W + 0.32, 0.07, 0.03),
+        new THREE.BoxGeometry(netTape.width, netTape.height, netTape.depth),
         new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 })
       );
-      tape.position.set(0, NET_H, 0);
+      tape.position.set(0, top, 0);
       group.add(tape);
 
       scene.add(group);
@@ -941,20 +958,55 @@
     let drawBounds;
     let viewWidth;
     let viewHeight;
+    let viewLeft;
+    let viewTop;
+    let pixelRatio;
+    let portraitFraming = 0;
+    let resizeFrame = 0;
+    const visibleViewport = window.visualViewport;
     const trailDuration = 0.25;
 
     function resizeCourt() {
-      viewWidth = threeCanvas.clientWidth;
-      viewHeight = threeCanvas.clientHeight;
-      const scale = Math.min(window.devicePixelRatio, 2);
-      renderer.setSize(viewWidth, viewHeight, false);
-      camera.aspect = viewWidth / Math.max(1, viewHeight);
-      camera.updateProjectionMatrix();
-      drawCanvas.width = Math.round(viewWidth * scale);
-      drawCanvas.height = Math.round(viewHeight * scale);
-      dctx.setTransform(scale, 0, 0, scale, 0, 0);
+      resizeFrame = 0;
+      if (visibleViewport?.width > 0 && visibleViewport.height > 0) {
+        const style = document.documentElement.style;
+        style.setProperty('--view-width', `${visibleViewport.width}px`);
+        style.setProperty('--view-height', `${visibleViewport.height}px`);
+        style.setProperty('--view-left', `${visibleViewport.offsetLeft}px`);
+        style.setProperty('--view-top', `${visibleViewport.offsetTop}px`);
+      }
+      const { width, height, left, top } = gameContainer.getBoundingClientRect();
+      if (width < 1 || height < 1) return;
+
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      const needsDrawingBuffer = width !== viewWidth || height !== viewHeight || scale !== pixelRatio;
+      if (needsDrawingBuffer) {
+        viewWidth = width;
+        viewHeight = height;
+        if (scale !== pixelRatio) renderer.setPixelRatio(scale);
+        pixelRatio = scale;
+        // Keep both canvases styled by the same container and resize only their drawing buffers.
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        portraitFraming = THREE.MathUtils.clamp((1 / camera.aspect - 1) / 1.2, 0, 1);
+        const minHorizontalFov = THREE.MathUtils.degToRad(58);
+        const portraitFov = 2 * Math.atan(Math.tan(minHorizontalFov / 2) / camera.aspect);
+        camera.fov = Math.max(baseCameraFov, THREE.MathUtils.radToDeg(portraitFov));
+        camera.updateProjectionMatrix();
+        drawCanvas.width = threeCanvas.width;
+        drawCanvas.height = threeCanvas.height;
+        dctx.setTransform(drawCanvas.width / width, 0, 0, drawCanvas.height / height, 0, 0);
+        gameContainer.classList.toggle('compact', width <= 620);
+      }
+      if (!needsDrawingBuffer && left === viewLeft && top === viewTop) return;
+      viewLeft = left;
+      viewTop = top;
       releaseJoystick();
       clearStroke();
+    }
+
+    function scheduleCourtResize() {
+      if (!resizeFrame) resizeFrame = requestAnimationFrame(resizeCourt);
     }
 
     function renderStrokeTrail(color = '#38bdf8', alpha = 1) {
@@ -1045,7 +1097,15 @@
         if (event.pointerId === drawPointerId) clearStroke();
       });
     }
-    window.addEventListener('resize', resizeCourt);
+    window.addEventListener('resize', scheduleCourtResize);
+    window.addEventListener('orientationchange', scheduleCourtResize);
+    window.addEventListener('pageshow', scheduleCourtResize);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') scheduleCourtResize();
+    });
+    visibleViewport?.addEventListener('resize', scheduleCourtResize);
+    visibleViewport?.addEventListener('scroll', scheduleCourtResize);
+    if ('ResizeObserver' in window) new ResizeObserver(scheduleCourtResize).observe(gameContainer);
     resizeCourt();
 
     function beginSwing(entity, animation, aim, contact = state.shuttle) {
@@ -1080,7 +1140,7 @@
       const dx = (shuttle.x - player.x) * facing;
       const dz = (player.z - shuttle.z) * facing;
       const height = shuttle.y - player.y;
-      return dz >= -0.57 && Math.hypot(dx * 1.12, dz) <= reach &&
+      return shuttle.z * facing >= 0 && dz >= -0.57 && Math.hypot(dx * 1.12, dz) <= reach &&
         height >= 0.28 && height <= 2.68;
     }
 
@@ -1130,14 +1190,19 @@
         state.shuttle.y = state.player.y + 1.04;
         state.shuttle.z = state.player.z - 0.4;
         target.depth = shot.animation === 'DROP' ? 2.47 : 4.85 + stroke.power * 0.65;
-        target.time = shot.animation === 'DROP' ? 1.15 : 1.37;
+        target.loft = shot.animation === 'DROP' ? 42 - stroke.power * 6 : 38 - stroke.power * 5;
       } else if (shot.animation === 'SMASH') {
         state.cameraShake = 0.06 * stroke.power;
       }
 
       state.lastHitter = 'PLAYER';
       state.rally++;
-      const speed = launchShuttleTo(target.x, -target.depth, target.time);
+      const distance = Math.hypot(target.x - state.shuttle.x, -target.depth - state.shuttle.z);
+      const descent = Math.atan2(state.shuttle.y - ShuttlePhysics.floor, distance);
+      const steepness = stroke.type === 'HALF_SMASH' ? 0.39 + stroke.power * 0.14 : 0.64 + stroke.power * 0.18;
+      const angle = target.loft === null ? -descent * steepness
+        : THREE.MathUtils.degToRad(target.loft);
+      const speed = launchShuttleTo(target.x, -target.depth, angle);
       const side = Math.abs(stroke.aim) < 0.12 ? '中央' : stroke.aim < 0 ? '左' : '右';
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
@@ -1147,51 +1212,16 @@
       updateHUD();
     }
 
-    // One drag model powers the flight, collision crossing and landing marker.
-    const gravityVelocity = GRAVITY / SHUTTLE_DRAG;
-    const dragTravel = (seconds) => -Math.expm1(-SHUTTLE_DRAG * seconds) / SHUTTLE_DRAG;
-
     function shuttlePosition(seconds) {
-      const shuttle = state.shuttle;
-      const travel = dragTravel(seconds);
-      return {
-        x: shuttle.x + shuttle.vx * travel,
-        y: shuttle.y + (shuttle.vy + gravityVelocity) * travel - gravityVelocity * seconds,
-        z: shuttle.z + shuttle.vz * travel,
-      };
+      return ShuttlePhysics.positionAfter(state.shuttle, seconds, courtNet);
     }
 
-    function launchShuttleTo(targetX, targetZ, preferredTime) {
+    function launchShuttleTo(targetX, targetZ, angle) {
       const shuttle = state.shuttle;
-      const dz = targetZ - shuttle.z;
-      const netFraction = -shuttle.z / dz;
-      let time = Math.max(0.40, preferredTime);
-      let travel, vy;
-      for (let i = 0; i < 28; i++, time += 0.045) {
-        travel = dragTravel(time);
-        vy = (SHUTTLE_FLOOR - shuttle.y + gravityVelocity * (time - travel)) / travel;
-        if (netFraction <= 0 || netFraction >= 1) break;
-        const netTravel = travel * netFraction;
-        const netTime = -Math.log1p(-SHUTTLE_DRAG * netTravel) / SHUTTLE_DRAG;
-        const netHeight = shuttle.y + (vy + gravityVelocity) * netTravel - gravityVelocity * netTime;
-        if (netHeight >= NET_H + 0.115) break;
-      }
-      shuttle.vx = (targetX - shuttle.x) / travel;
-      shuttle.vy = vy;
-      shuttle.vz = dz / travel;
+      const speed = ShuttlePhysics.launch(shuttle, targetX, targetZ, angle);
       shuttle.active = true;
-      return Math.round(Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz) * 3.6);
-    }
-
-    function computeLandingPoint() {
-      let low = 0;
-      let high = 5;
-      for (let i = 0; i < 16; i++) {
-        const time = (low + high) * 0.5;
-        if (shuttlePosition(time).y > SHUTTLE_FLOOR) low = time;
-        else high = time;
-      }
-      return shuttlePosition(high);
+      state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
+      return Math.round(speed * 3.6);
     }
 
     function resetForServe(server = 'PLAYER') {
@@ -1225,7 +1255,7 @@
       updateHUD();
     }
 
-    function scorePoint(winner) {
+    function scorePoint(winner, reason) {
       if (state.phase === 'POINT_OVER') return;
       state.phase = 'POINT_OVER';
       state.pendingHit = null;
@@ -1237,11 +1267,11 @@
       if (winner === 'PLAYER') {
         state.playerScore++;
         sound.playPoint(true);
-        setStatus('自分の得点。次のサーブを準備中');
+        setStatus(reason ? `${reason}。自分の得点` : '自分の得点。次のサーブを準備中');
       } else {
         state.cpuScore++;
         sound.playPoint(false);
-        setStatus('相手の得点。次のサーブを準備中');
+        setStatus(reason ? `${reason}。相手の得点` : '相手の得点。次のサーブを準備中');
       }
       updateHUD();
     }
@@ -1330,7 +1360,7 @@
             state.phase = 'RALLY';
             state.lastHitter = 'CPU';
             state.rally = 1;
-            launchShuttleTo((Math.random() - 0.5) * 3.4, 3.8, 1.25);
+            launchShuttleTo((Math.random() - 0.5) * 3.4, 3.8, THREE.MathUtils.degToRad(36));
             sound.playHit(0.5, false);
             setStatus('返球が来ます。黄色い落下地点へ移動');
             updateHUD();
@@ -1343,46 +1373,28 @@
         }
       }
 
-      // ---- Shuttlecock Physics ----
+      // Live flight and the landing marker use the same drag and net collision model.
       if (state.shuttle.active) {
         const shuttle = state.shuttle;
-        const previousZ = shuttle.z;
-        const drag = Math.exp(-SHUTTLE_DRAG * dt);
-        const next = shuttlePosition(dt);
-        if (previousZ * next.z < 0) {
-          const timeAtNet = -Math.log1p(SHUTTLE_DRAG * previousZ / shuttle.vz) / SHUTTLE_DRAG;
-          const crossing = shuttlePosition(timeAtNet);
-          if (Math.abs(crossing.x) <= HALF_W + 0.11 && crossing.y < NET_H + 0.03) {
-            sound.playNetCord();
-            scorePoint(state.lastHitter === 'PLAYER' ? 'CPU' : 'PLAYER');
-          }
+        const { landed, contact } = ShuttlePhysics.advance(shuttle, dt, courtNet);
+        if (contact) {
+          sound.playNetCord();
+          setStatus(contact === 'post' ? 'シャトルが支柱に接触' : 'シャトルがネットに接触');
+          if (!landed) state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
         }
-        const ground = next.y <= SHUTTLE_FLOOR && state.shuttle.active ? computeLandingPoint() : null;
-        shuttle.x = ground ? ground.x : next.x;
-        shuttle.y = Math.max(SHUTTLE_FLOOR, next.y);
-        shuttle.z = ground ? ground.z : next.z;
-        shuttle.vx *= drag;
-        shuttle.vy = (shuttle.vy + gravityVelocity) * drag - gravityVelocity;
-        shuttle.vz *= drag;
-
-        if (ground) {
-          const isIn =
-            Math.abs(state.shuttle.x) <= HALF_W &&
-            Math.abs(state.shuttle.z) <= HALF_L;
-
-          if (!isIn) {
-            // Out of bounds -> opponent of lastHitter wins
-            scorePoint(state.lastHitter === 'PLAYER' ? 'CPU' : 'PLAYER');
-          } else {
-            // Landed inside court
-            scorePoint(state.shuttle.z < 0 ? 'PLAYER' : 'CPU');
-          }
+        if (landed) {
+          const opponent = state.lastHitter === 'PLAYER' ? 'CPU' : 'PLAYER';
+          const isIn = Math.abs(shuttle.x) <= HALF_W && Math.abs(shuttle.z) <= HALF_L;
+          const winner = shuttle.z < 0 ? 'PLAYER' : 'CPU';
+          if (shuttle.belowNet) scorePoint(opponent, 'ネットの下を通過');
+          else if (!isIn) scorePoint(opponent, 'アウト');
+          else scorePoint(winner, shuttle.touchedNet && winner === opponent ? 'ネットにかかりました' : null);
         }
       }
 
       // Predicted Landing Target Marker
-      if (state.shuttle.active) {
-        const landing = computeLandingPoint();
+      if (state.shuttle.active && state.landing) {
+        const landing = state.landing;
         landingMarker.visible = true;
         landingDot.visible = true;
         landingMarker.position.set(landing.x, 0.035, landing.z);
@@ -1415,7 +1427,7 @@
 
       if (incoming && cpu.swingTimer <= 0 && state.shuttle.z < -0.65 &&
           canReceive(cpu, -1, RACKET_REACH * 0.9, shuttlePosition(0.09))) {
-        const type = state.shuttle.y < 1.23 ? 'LIFT' : Math.random() < 0.30 ? 'DROP' : 'CLEAR';
+        const type = state.shuttle.y < 1.52 ? 'LIFT' : Math.random() < 0.30 ? 'DROP' : 'CLEAR';
         cpu.returnTimer = beginSwing(cpu, type, Math.random() - 0.5, shuttlePosition(SWING_CONTACT_LEAD));
       }
       if (cpu.returnTimer > 0) {
@@ -1426,7 +1438,8 @@
           const short = cpu.swingShort;
           const x = (Math.random() - 0.5) * (COURT_W - 1.4);
           const z = short ? 1.65 + Math.random() * 0.75 : 4.25 + Math.random() * 1.48;
-          launchShuttleTo(x, z, short ? 1.02 : 1.46);
+          const loft = short ? 18 : cpu.swingType === 'LIFT' ? 51 : 39;
+          launchShuttleTo(x, z, THREE.MathUtils.degToRad(loft));
           setStatus('返球が来ます。黄色い落下地点へ移動');
           sound.playHit(0.55, false);
           updateHUD();
@@ -1453,9 +1466,9 @@
       }
 
       // ---- TPS Camera Smooth Follow + Smash Shake ----
-      let camTargetX = state.player.x * 0.48;
-      let camTargetY = 3.52 + state.player.y * 0.15;
-      let camTargetZ = 9.25 + (state.player.z - 4.3) * 0.35;
+      const camTargetX = state.player.x * 0.48;
+      const camTargetY = 3.52 + portraitFraming * 1.55 + state.player.y * 0.15;
+      const camTargetZ = 9.25 + portraitFraming * 2.2 + (state.player.z - 4.3) * 0.35;
 
       camera.position.x += (camTargetX - camera.position.x) * Math.min(1, 6 * dt);
       camera.position.y += (camTargetY - camera.position.y) * Math.min(1, 6 * dt);
