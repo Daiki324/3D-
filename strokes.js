@@ -65,12 +65,14 @@ const Strokes = (() => {
     return { type, aim, power };
   }
 
-  function trajectory(stroke, halfWidth) {
+  function trajectory(stroke, halfWidth, serving = false) {
     const shot = shots[stroke.type];
-    const wideAim = clamp((Math.abs(stroke.aim) - 0.67) / 0.33, 0, 1);
+    const aim = !serving && shot.animation === 'SMASH' ? clamp(stroke.aim * 2.8, -1, 1) : stroke.aim;
+    const wideAim = clamp((Math.abs(aim) - 0.67) / 0.33, 0, 1);
     const excessPower = clamp((stroke.power - 0.84) / 0.16, 0, 1);
     return {
-      x: stroke.aim * (halfWidth - 0.32) + Math.sign(stroke.aim) * wideAim ** 2 * 0.94,
+      aim,
+      x: aim * (halfWidth - 0.32) + Math.sign(aim) * wideAim ** 2 * 0.94,
       depth: lerp(shot.depth, stroke.power) + (shot.overhit ?? 0) * excessPower ** 2,
       loft: shot.loft ? lerp(shot.loft, stroke.power) : null,
     };

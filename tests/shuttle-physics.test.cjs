@@ -4,10 +4,10 @@ const { join } = require('node:path');
 const test = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-const { physics, strokes, rules } = runInNewContext(
-  ['shuttle-physics.js', 'strokes.js', 'match-rules.js']
+const { physics, strokes, rules, practice } = runInNewContext(
+  ['shuttle-physics.js', 'strokes.js', 'match-rules.js', 'shot-practice.js']
     .map(file => readFileSync(join(__dirname, '..', file), 'utf8'))
-    .concat('({ physics: ShuttlePhysics, strokes: Strokes, rules: MatchRules })').join('\n'),
+    .concat('({ physics: ShuttlePhysics, strokes: Strokes, rules: MatchRules, practice: ShotPractice })').join('\n'),
 );
 const net = physics.makeNet(6.1, 1.55);
 const incoming = (y, vz, x = 0) => ({ x, y, z: 0.4, vx: 0, vy: 0, vz });
@@ -29,6 +29,53 @@ test('a tape clip can cross the net after losing speed', () => {
   assert.equal(landing.touchedNet, true);
   assert.ok(landing.z < 0);
   assert.equal(landing.y, physics.floor);
+});
+
+test('a soft hairpin clip falls off the tape instead of settling on top of the net', () => {
+  for (const facing of [-1, 1]) {
+    const shuttle = { x: 0.33, y: 1.58, z: 0.74 * facing };
+    const target = strokes.trajectory({ type: 'HAIRPIN', aim: 0.02 / 0.52, power: 0.15 }, 2.59);
+    physics.launch(shuttle, target.x, -target.depth * facing, target.loft * Math.PI / 180);
+    const predicted = physics.forecast(shuttle, net);
+    let contacts = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      const result = physics.advance(shuttle, 1 / 60, net);
+      if (result.contact) contacts++;
+      if (result.landed) break;
+    }
+    assert.equal(shuttle.y, physics.floor);
+    assert.equal(shuttle.touchedNet, true);
+    assert.ok(contacts > 0 && contacts <= 3);
+    assert.ok(Math.hypot(shuttle.x - predicted.x, shuttle.z - predicted.z) < 0.015);
+  }
+});
+
+test('the tutorial hairpin clears the tape and lands near the net', () => {
+  const lesson = practice.lessons.find(lesson => lesson.type === 'HAIRPIN');
+  const points = lesson.points.map(([x, y], index) => ({ x: x * 170, y: y * 170, t: lesson.ms * index }));
+  const stroke = strokes.analyze(points, 170, false);
+  const target = strokes.trajectory(stroke, rules.width(false) / 2);
+  const shuttle = { x: 0.33, y: lesson.height, z: lesson.z - 0.61 };
+  physics.launch(shuttle, target.x, -target.depth, target.loft * Math.PI / 180);
+  const landing = physics.forecast(shuttle, net);
+  assert.equal(landing.y, physics.floor);
+  assert.equal(landing.touchedNet, false);
+  assert.ok(landing.z < 0 && landing.z > -1.2);
+});
+
+test('a slightly slanted smash aims to either side while serves keep their aim', () => {
+  const halfWidth = rules.width(false) / 2;
+  for (const [type, time] of [['SMASH', 220], ['HALF_SMASH', 400], ['JUMP_SMASH', 220]]) {
+    for (const direction of [-1, 0, 1]) {
+      const stroke = strokes.analyze([{ x: 0, y: 0, t: 0 }, { x: 13 * direction, y: -92, t: time }], 170, type === 'JUMP_SMASH');
+      assert.equal(stroke.type, type);
+      const hit = strokes.trajectory(stroke, halfWidth);
+      const serve = strokes.trajectory(stroke, halfWidth, true);
+      assert.equal(serve.aim, stroke.aim);
+      if (direction === 0) assert.equal(hit.x, 0);
+      else assert.ok(hit.x * direction > 0.8 && Math.abs(hit.x) < halfWidth);
+    }
+  }
 });
 
 test('shots below the mesh and outside the net do not hit an invisible wall', () => {

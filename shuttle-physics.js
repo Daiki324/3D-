@@ -4,6 +4,7 @@ const ShuttlePhysics = (() => {
   const dragPerMetre = 0.20;
   const floor = 0.04;
   const radius = 0.045;
+  const separation = 0.0001;
   const stepSize = 1 / 120;
   const maxFlight = 6;
   const axes = ['x', 'y', 'z'];
@@ -73,7 +74,7 @@ const ShuttlePhysics = (() => {
       if (enter > leave) return null;
     }
     if (enter < 0 || !face) return null;
-    return { fraction: enter, face, normal, type: box.type };
+    return { fraction: enter, face, normal, type: box.type, box };
   }
 
   function firstCollision(from, to, net) {
@@ -98,14 +99,23 @@ const ShuttlePhysics = (() => {
   }
 
   function bounce(body, collision, net) {
-    const { type, face, normal } = collision;
+    const { type, face, normal, box } = collision;
     const glancingTape = type === 'tape' && face === 'z' && body.y >= net.top + net.tape.height / 2;
     if (glancingTape) {
-      // The cork clips the tape while most of the shuttle is already over it.
+      // A tape clip carries the shuttle over the top of the tape collider.
       body.vx *= 0.45;
       body.vy = Math.max(0.22, body.vy * 0.15);
       body.vz *= 0.31;
-      body.z -= normal * 0.0001;
+      body.y = Math.max(body.y, box.max.y + separation);
+      body.z -= normal * separation;
+      return;
+    }
+
+    if (face === 'y' && normal > 0 && Math.abs(body.vy) < 0.55) {
+      // A shuttle settling on the narrow top falls off the nearer side.
+      const edge = Math.sign(body.z || body.vz) || 1;
+      body.z = edge > 0 ? box.max.z + separation : box.min.z - separation;
+      body.vz = edge * Math.abs(body.vz) * 0.64;
       return;
     }
 
@@ -113,7 +123,7 @@ const ShuttlePhysics = (() => {
     const restitution = type === 'mesh' ? 0.09 : type === 'post' ? 0.32 : 0.22;
     const tangentDamping = type === 'mesh' ? 0.32 : 0.64;
     for (const axis of velocityAxes) body[axis] *= axis === normalVelocity ? -restitution : tangentDamping;
-    body[face] += normal * 0.0001;
+    body[face] += normal * separation;
   }
 
   function advance(body, duration, net = null) {

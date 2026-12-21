@@ -313,9 +313,9 @@
       </p>
       <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。自分の足元の輪が緑になったら返球できます。</p>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
-        <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く、速く、まっすぐ上へ。</dd></div>
-        <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、長く速く上へ。</dd></div>
-        <div><dt class="font-bold text-orange-300">ハーフスマッシュ</dt><dd>中くらいの速さで、まっすぐ長く上へ。</dd></div>
+        <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く速く上へ。線を少し傾けて左右を狙えます。</dd></div>
+        <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、狙いたい側に少し傾けて長く速く上へ。</dd></div>
+        <div><dt class="font-bold text-orange-300">ハーフスマッシュ</dt><dd>中くらいの速さで長く上へ。線を少し傾けて打ち分けます。</dd></div>
         <div><dt class="font-bold text-yellow-300">ドライブ</dt><dd>狙いたい方へ、横に素早く。</dd></div>
         <div><dt class="font-bold text-sky-300">ハイクリア</dt><dd>長い弧を描き、始点のほぼ真上で止める。</dd></div>
         <div><dt class="font-bold text-cyan-300">ロブ</dt><dd>斜め上へ、大きく、または速く弧を描く。</dd></div>
@@ -516,13 +516,16 @@
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
+    const JUMP_SPEED = 4.65;
+    const JUMP_GRAVITY = 14.5;
+    const CPU_JUMP_LEAD = 0.23;
 
     const cpuLevels = {
-      beginner: { speed: 2.7, reaction: 0.44, anticipation: 0.07, reach: 0.67, width: 0.74, dropChance: 0.06, aimAway: 0, extraLoft: 8, attack: 0 },
-      easy:     { speed: 3.5, reaction: 0.28, anticipation: 0.12, reach: 0.80, width: 1.15, dropChance: 0.14, aimAway: 0, extraLoft: 5, attack: 0 },
-      normal:   { speed: 4.8, reaction: 0.12, anticipation: 0.23, reach: 1.00, width: 2.07, dropChance: 0.30, aimAway: 0.25, extraLoft: 0, attack: 0.12 },
-      hard:     { speed: 5.9, reaction: 0.06, anticipation: 0.31, reach: 1.09, width: 2.30, dropChance: 0.40, aimAway: 0.63, extraLoft: -2, attack: 0.36 },
-      expert:   { speed: 6.8, reaction: 0.025, anticipation: 0.41, reach: 1.15, width: 2.46, dropChance: 0.47, aimAway: 0.86, extraLoft: -3, attack: 0.72 },
+      beginner: { speed: 2.7, reaction: 0.44, anticipation: 0.07, reach: 0.67, width: 0.74, dropChance: 0.06, aimAway: 0, extraLoft: 8, attack: 0.10, jumpAttack: 0 },
+      easy:     { speed: 3.5, reaction: 0.28, anticipation: 0.12, reach: 0.80, width: 1.15, dropChance: 0.14, aimAway: 0, extraLoft: 5, attack: 0.28, jumpAttack: 0.18 },
+      normal:   { speed: 4.8, reaction: 0.12, anticipation: 0.23, reach: 1.00, width: 2.07, dropChance: 0.30, aimAway: 0.25, extraLoft: 0, attack: 0.55, jumpAttack: 0.48 },
+      hard:     { speed: 5.9, reaction: 0.06, anticipation: 0.31, reach: 1.09, width: 2.30, dropChance: 0.40, aimAway: 0.63, extraLoft: -2, attack: 0.76, jumpAttack: 0.75 },
+      expert:   { speed: 6.8, reaction: 0.025, anticipation: 0.41, reach: 1.15, width: 2.46, dropChance: 0.47, aimAway: 0.86, extraLoft: -3, attack: 0.92, jumpAttack: 0.96 },
     };
 
     const state = {
@@ -1322,7 +1325,7 @@
     function jumpEntity(entity) {
       if (!entity.grounded || state.pendingHit?.serve ||
           ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) return;
-      entity.vy = 4.65;
+      entity.vy = JUMP_SPEED;
       entity.grounded = false;
       networkSendAt = 0;
       if (entity === state.player) {
@@ -1765,7 +1768,7 @@
 
       const { stroke } = hit;
       const shot = Strokes.shots[stroke.type];
-      const target = Strokes.trajectory(stroke, MatchRules.width(state.doubles) / 2);
+      const target = Strokes.trajectory(stroke, MatchRules.width(state.doubles) / 2, hit.serve);
       target.x *= facing;
       if (hit.serve) {
         startServiceFlight();
@@ -1796,7 +1799,7 @@
       const angle = target.loft === null ? -descent * steepness
         : THREE.MathUtils.degToRad(target.loft);
       const speed = launchShuttleTo(target.x, targetZ, angle);
-      const direction = Math.abs(stroke.aim) < 0.12 ? '中央' : stroke.aim < 0 ? '左' : '右';
+      const direction = Math.abs(target.aim) < 0.12 ? '中央' : target.aim < 0 ? '左' : '右';
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
       showShot(shotLabel, `${direction}・時速${speed}キロ${adjustment}`, shot.color);
@@ -1883,6 +1886,7 @@
       for (const entity of [...team('PLAYER'), ...team('CPU')]) {
         entity.returnTimer = 0;
         entity.reactionRemaining = 0;
+        entity.jumpAttemptRally = 0;
         entity.serving = false;
         entity.swingTimer = 0;
       }
@@ -1977,13 +1981,18 @@
         entity.z = THREE.MathUtils.clamp((oldZ + entity.vz * dt) * facing, 0.96, HALF_L - 0.10) * facing;
         entity.vx = (entity.x - oldX) / Math.max(0.001, dt);
         entity.vz = (entity.z - oldZ) / Math.max(0.001, dt);
+        advanceJump(entity, dt);
 
         const reach = RACKET_REACH * level.reach;
         if (pursue && entity.swingTimer <= 0 && state.shuttle.z * facing > 0.55 && canTakeServe(entity)) {
+          considerComputerJump(entity, facing, reach, level);
           const contact = shuttlePosition(SWING_CONTACT_LEAD);
-          if (canReceive(entity, facing, reach * 0.91, contact)) {
-            const attack = contact.y > 2.20 && Math.abs(entity.z) < 3.9 && Math.random() < level.attack;
-            const type = attack ? 'SMASH' : contact.y < 1.52 ? 'LIFT' : Math.random() < level.dropChance ? 'DROP' : 'CLEAR';
+          const hitter = { x: entity.x, z: entity.z, y: jumpHeight(entity.y, entity.vy, SWING_CONTACT_LEAD) };
+          if (canReceive(hitter, facing, reach * 0.91, contact)) {
+            const height = contact.y - hitter.y;
+            const minSmashHeight = entity.grounded ? 2.08 + Math.max(0, Math.abs(contact.z) - 2.3) * 0.115 : 2.08;
+            const attack = height >= minSmashHeight && (!entity.grounded || Math.random() < level.attack);
+            const type = attack ? 'SMASH' : height < 1.52 ? 'LIFT' : Math.random() < level.dropChance ? 'DROP' : 'CLEAR';
             entity.returnTimer = beginSwing(entity, type, 0, contact);
           }
         }
@@ -1995,6 +2004,20 @@
           }
         }
       }
+    }
+
+    function considerComputerJump(entity, facing, reach, level) {
+      if (!entity.grounded || state.service || level.jumpAttack === 0 ||
+          entity.jumpAttemptRally === state.rally || state.shuttle.y < 2.70 || state.shuttle.vy > 0) return;
+      const contact = shuttlePosition(CPU_JUMP_LEAD);
+      const jumper = {
+        x: entity.x + entity.vx * CPU_JUMP_LEAD,
+        y: jumpHeight(0, JUMP_SPEED, CPU_JUMP_LEAD),
+        z: entity.z + entity.vz * CPU_JUMP_LEAD,
+      };
+      if (contact.y - jumper.y < 2.12 || !canReceive(jumper, facing, reach * 0.91, contact)) return;
+      entity.jumpAttemptRally = state.rally;
+      if (Math.random() < level.jumpAttack) jumpEntity(entity);
     }
 
     function returnComputerShot(entity, side, level) {
@@ -2010,12 +2033,14 @@
       const z = -facing * depth;
       const loft = (entity.swingShort ? 18 : entity.swingType === 'LIFT' ? 51 : 39) + level.extraLoft;
       const distance = Math.hypot(x - state.shuttle.x, z - state.shuttle.z);
-      const angle = entity.swingType === 'SMASH'
-        ? -Math.atan2(state.shuttle.y - ShuttlePhysics.floor, distance) * 0.61
+      const smash = entity.swingType === 'SMASH';
+      const angle = smash
+        ? -Math.atan2(state.shuttle.y - ShuttlePhysics.floor, distance) * (entity.grounded ? 0.61 : 0.70)
         : THREE.MathUtils.degToRad(loft);
       launchShuttleTo(x, z, angle);
-      setStatus(side === 'CPU' ? '返球が来ます。黄色い落下地点へ移動' : '味方が返球。相手の打球に備える');
-      sound.playHit(0.55, entity.swingType === 'SMASH');
+      if (smash) setStatus(`${side === 'CPU' ? '相手' : '味方'}の${entity.grounded ? 'スマッシュ' : 'ジャンプスマッシュ'}`);
+      else setStatus(side === 'CPU' ? '返球が来ます。黄色い落下地点へ移動' : '味方が返球。相手の打球に備える');
+      sound.playHit(0.55, smash);
       updateHUD();
     }
 
@@ -2091,9 +2116,10 @@
       // Live flight and the landing marker use the same drag and net collision model.
       if (state.shuttle.active) {
         const shuttle = state.shuttle;
+        const touchedNet = shuttle.touchedNet;
         const { landed, contact } = ShuttlePhysics.advance(shuttle, dt, courtNet);
         if (contact) {
-          sound.playNetCord();
+          if (!touchedNet) sound.playNetCord();
           setStatus(contact === 'post' ? 'シャトルが支柱に接触' : 'シャトルがネットに接触');
           if (!landed) state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
         }
@@ -2103,7 +2129,7 @@
           const winner = shuttle.z < 0 ? 'PLAYER' : 'CPU';
           if (state.phase === 'PRACTICE') {
             shuttle.active = false;
-            if (shuttle.touchedNet || shuttle.belowNet) practiceResult.textContent = '打ち方は合っています。打点や強さでネットにかかることがあります。';
+            if (shuttle.belowNet || shuttle.z >= 0) practiceResult.textContent = '打ち方は合っています。打点や強さによってネットを越えないことがあります。';
             else practiceResult.textContent = isIn ? '打ち方は合っています。' : '打ち方は合っています。アウトを防ぐには、強さや横へのなぞり幅を抑えましょう。';
             practiceDelay = 0.8;
           } else if (tutorialStep === 'INTRO_FLIGHT') {
@@ -2150,16 +2176,22 @@
       entity.z = THREE.MathUtils.clamp((oldZ + entity.vz * dt) * facing, 0.85, HALF_L + 0.4) * facing;
       entity.vx = (entity.x - oldX) / Math.max(0.001, dt);
       entity.vz = (entity.z - oldZ) / Math.max(0.001, dt);
+      advanceJump(entity, dt);
+    }
 
-      if (!entity.grounded) {
-        entity.y += entity.vy * dt - 7.25 * dt * dt;
-        entity.vy -= 14.5 * dt;
-        if (entity.y <= 0 && entity.vy < 0) {
-          entity.landSquash = Math.min(0.29, -entity.vy * 0.058);
-          entity.y = entity.vy = 0;
-          entity.grounded = true;
-          if (entity === state.player && tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
-        }
+    function jumpHeight(y, velocity, time) {
+      return Math.max(0, y + velocity * time - 0.5 * JUMP_GRAVITY * time * time);
+    }
+
+    function advanceJump(entity, dt) {
+      if (entity.grounded) return;
+      entity.y = jumpHeight(entity.y, entity.vy, dt);
+      entity.vy -= JUMP_GRAVITY * dt;
+      if (entity.y === 0 && entity.vy < 0) {
+        entity.landSquash = Math.min(0.29, -entity.vy * 0.058);
+        entity.y = entity.vy = 0;
+        entity.grounded = true;
+        if (entity === state.player && tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
       }
     }
 
