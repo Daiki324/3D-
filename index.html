@@ -552,7 +552,6 @@
         vz: 0,
         vy: 0,
         grounded: true,
-        jumpWindup: 0,
         swingTimer: 0,
         swingDuration: 0.42,
         swingType: 'CLEAR', // 'SMASH' | 'CLEAR' | 'DRIVE' | 'DROP'
@@ -1321,10 +1320,15 @@
     }
 
     function jumpEntity(entity) {
-      if (!entity.grounded || entity.jumpWindup > 0 || state.pendingHit?.serve ||
+      if (!entity.grounded || state.pendingHit?.serve ||
           ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) return;
-      entity.jumpWindup = 0.095;
-      if (entity === state.player && tutorialStep === 'JUMP') tutorialJumped = true;
+      entity.vy = 4.65;
+      entity.grounded = false;
+      networkSendAt = 0;
+      if (entity === state.player) {
+        if (tutorialStep === 'JUMP') tutorialJumped = true;
+        sound.playJump();
+      }
     }
 
     function triggerJump() {
@@ -1701,7 +1705,7 @@
     function queueEntityStroke(stroke, player, side) {
       if (state.pendingHit) return;
       if (state.phase === 'SERVE_WAIT' && state.server === side && serverActor() === player) {
-        if (inMatch() && (!player.grounded || player.jumpWindup > 0)) return;
+        if (inMatch() && !player.grounded) return;
         state.pendingHit = { stroke, player, side, timer: beginSwing(player, 'SERVE', stroke.aim), serve: true };
       } else if (state.phase === 'RALLY' && state.lastHitter !== side && canTakeServe(player)) {
         state.queuedStroke = { stroke, player, side, timer: RECEIVE_BUFFER };
@@ -2155,13 +2159,6 @@
           entity.y = entity.vy = 0;
           entity.grounded = true;
           if (entity === state.player && tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
-        }
-      } else if (entity.jumpWindup > 0) {
-        entity.jumpWindup = Math.max(0, entity.jumpWindup - dt);
-        if (entity.jumpWindup === 0) {
-          entity.vy = 4.65;
-          entity.grounded = false;
-          if (entity === state.player) sound.playJump();
         }
       }
     }
