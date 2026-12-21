@@ -160,7 +160,7 @@
     #practice-canvas { width: 76px; height: 58px; border-radius: 8px; background: #15212f; }
     #practice-result { margin-top: 4px; font-size: 0.77rem; color: #a5f3fc; }
 
-    #guide-modal {
+    #guide-modal, #friends-modal {
       position: fixed;
       inset: auto;
       left: calc(var(--view-left, 0px) + (var(--view-width, 100vw) + var(--safe-left) - var(--safe-right)) / 2);
@@ -176,7 +176,7 @@
       overscroll-behavior: contain;
     }
 
-    #guide-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
+    #guide-modal::backdrop, #friends-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
     .guide-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
     .difficulty-choice {
       display: flex;
@@ -201,6 +201,38 @@
       font-size: 1rem;
       color-scheme: dark;
     }
+    .friends-heading, .friends-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .friends-heading { justify-content: space-between; }
+    .friends-section { margin-top: 14px; }
+    .friends-section > label { display: block; margin-bottom: 4px; font-size: 0.85rem; }
+    #friends-modal input {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      color: #e2e8f0;
+      background: #15212f;
+      font-size: 1rem;
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    #friends-modal button { touch-action: manipulation; }
+    .friends-actions { margin-top: 8px; }
+    #friend-status { min-height: 1.5em; margin-top: 10px; color: #bae6fd; font-size: 0.85rem; }
+    #friend-list { margin-top: 5px; display: grid; gap: 5px; }
+    #friend-list li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 6px;
+    }
+    #friend-list li span { overflow-wrap: anywhere; }
     @media (any-pointer: coarse) {
       .keyboard-only { display: none; }
     }
@@ -229,8 +261,8 @@
         <button id="match-next" type="button" class="game-button glass-dark" hidden>再開</button>
       </div>
       <nav class="hud-actions" aria-label="試合操作">
+        <button id="btn-friends" type="button" class="game-button glass-dark">対戦</button>
         <button id="btn-guide" type="button" class="game-button glass-dark">遊び方</button>
-        <button id="btn-serve" type="button" class="game-button glass-dark">サーブ</button>
         <button id="btn-reset" type="button" class="game-button glass-dark">やり直す</button>
       </nav>
     </header>
@@ -279,7 +311,7 @@
         画面の右半分をなぞって指やマウスボタンを離すと打てます。
         線の終点を左右にずらすとコースを狙えます。
       </p>
-      <p class="mt-2 text-sm text-slate-300">黄色い印は落下地点です。足元の輪が緑になったら返球できます。</p>
+      <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。自分の足元の輪が緑になったら返球できます。</p>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
         <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く、速く、まっすぐ上へ。</dd></div>
         <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、長く速く上へ。</dd></div>
@@ -293,9 +325,52 @@
       </dl>
       <div class="guide-actions">
         <button id="btn-shot-practice" type="button" class="game-button glass-dark">9球種を練習</button>
+        <button id="btn-serve" type="button" class="game-button glass-dark">サーブに戻る</button>
         <button id="btn-tutorial" type="button" class="game-button glass-dark">チュートリアル</button>
         <button id="btn-close-guide" type="button" class="game-button glass-dark">閉じる</button>
       </div>
+    </dialog>
+
+    <dialog id="friends-modal" class="glass-dark" aria-labelledby="friends-title">
+      <div class="friends-heading">
+        <h2 id="friends-title" class="text-lg font-bold">フレンド対戦</h2>
+        <button id="friend-close" type="button" class="game-button glass-dark">閉じる</button>
+      </div>
+      <p class="mt-1 text-sm text-slate-300">招待リンクかコードで対戦できます。ダブルスは空いている枠にCPUが入ります。</p>
+      <section class="friends-section">
+        <label for="friend-name">表示名</label>
+        <input id="friend-name" type="text" maxlength="18" autocomplete="nickname" placeholder="プレイヤー">
+      </section>
+      <section class="friends-section">
+        <label for="friend-mode">部屋の試合形式</label>
+        <select id="friend-mode" class="game-button glass-dark">
+          <option value="singles">シングルス（2人）</option>
+          <option value="doubles">ダブルス（最大4人）</option>
+        </select>
+        <p class="text-sm mt-2">自分のフレンドコード <strong id="own-friend-code"></strong></p>
+        <div class="friends-actions">
+          <button id="friend-host" type="button" class="game-button glass-dark">対戦を待つ</button>
+          <button id="friend-copy" type="button" class="game-button glass-dark">招待リンクをコピー</button>
+          <button id="friend-start" type="button" class="game-button glass-dark" hidden>試合開始</button>
+          <button id="friend-stop" type="button" class="game-button glass-dark" hidden>接続を終了</button>
+        </div>
+        <input id="friend-invite" class="mt-2" type="url" readonly aria-label="招待リンク" hidden>
+      </section>
+      <form id="friend-form" class="friends-section">
+        <label for="friend-target">相手のフレンドコード</label>
+        <input id="friend-target" type="text" maxlength="32" spellcheck="false" autocapitalize="off"
+          placeholder="16桁のコード" autocomplete="off">
+        <div class="friends-actions">
+          <button id="friend-join" type="submit" class="game-button glass-dark">参加する</button>
+          <button id="friend-save" type="button" class="game-button glass-dark">フレンドに追加</button>
+        </div>
+      </form>
+      <p id="friend-status" role="status"></p>
+      <p id="friend-roster" class="text-sm" hidden></p>
+      <section class="friends-section" id="saved-friends" hidden>
+        <h3 class="text-sm font-bold">フレンド一覧</h3>
+        <ul id="friend-list" class="text-sm"></ul>
+      </section>
     </dialog>
   </main>
 
@@ -305,6 +380,9 @@
   <script src="./shuttle-physics.js"></script>
   <script src="./shot-practice.js"></script>
   <script src="./match-rules.js"></script>
+  <script src="./vendor/peerjs.min.js"></script>
+  <script src="./online.js"></script>
+  <script src="./online-match.js"></script>
   <script>
     /**
      * AERO-SHUTTLE 3D — TPS Gesture Badminton
@@ -430,10 +508,10 @@
     // 2. COURT CONSTANTS & GAME STATE
     // =========================================================================
     // Standard badminton court proportions (1 unit = 1 meter)
-    const COURT_W = 6.1;      // Doubles width
-    const COURT_L = 13.4;     // Full length
+    const COURT_W = MatchRules.width(true);
+    const HALF_L = MatchRules.halfLength;
+    const COURT_L = HALF_L * 2;
     const HALF_W = COURT_W / 2;
-    const HALF_L = COURT_L / 2;
     const courtNet = ShuttlePhysics.makeNet(COURT_W, 1.55);
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
@@ -459,6 +537,7 @@
       server: 'PLAYER',
       lastHitter: null,
       pointTimer: 0,
+      pointReason: null,
       cameraShake: 0,
       queuedStroke: null,
       pendingHit: null,
@@ -515,6 +594,8 @@
     state.ally = { ...state.cpu, x: -1.22, z: 4.75, animTime: 2.3 };
     state.rival = { ...state.cpu, x: 1.22, z: -4.75, animTime: 3.1 };
     const team = side => side === 'PLAYER' ? [state.player, state.ally] : [state.cpu, state.rival];
+    const slotFor = actor => actor === state.player ? 'player' : actor === state.ally ? 'ally' : actor === state.cpu ? 'cpu' : 'rival';
+    const isHuman = actor => actor === state.player || friendLink.hasHuman(slotFor(actor));
     const pointsFor = side => side === 'PLAYER' ? state.playerScore : state.cpuScore;
     const inMatch = () => tutorialStep === null;
 
@@ -544,6 +625,7 @@
     }
 
     function showShot(label, detail, color) {
+      lastShotRecord = { label, detail, color };
       lastShotName.textContent = label;
       lastShotName.style.color = color;
       lastShotDetail.textContent = detail;
@@ -807,35 +889,28 @@
       const athlete = Athlete.create(uniform, profile, racketStringTex, facing > 0 ? 0 : Math.PI);
       const { root } = athlete;
 
-      // Larger, clearer Hit-Range Ring on the floor (Player only)
+      // Keep the local player's marker on the court, including while jumping.
       let readyRing = null;
       let readyRingOuter = null;
       if (isPlayer) {
         readyRing = new THREE.Mesh(
-          new THREE.RingGeometry(RACKET_REACH - 0.055, RACKET_REACH, 44),
+          new THREE.RingGeometry(RACKET_REACH - 0.13, RACKET_REACH, 56),
           new THREE.MeshBasicMaterial({
-            color: '#38bdf8',
-            transparent: true,
-            opacity: 0.25,
+            color: '#67e8f9',
             side: THREE.DoubleSide,
           })
         );
         readyRing.rotation.x = -Math.PI / 2;
-        readyRing.position.y = 0.03;
-        root.add(readyRing);
 
         readyRingOuter = new THREE.Mesh(
-          new THREE.RingGeometry(RACKET_REACH + 0.045, RACKET_REACH + 0.065, 44),
+          new THREE.RingGeometry(RACKET_REACH - 0.17, RACKET_REACH + 0.047, 56),
           new THREE.MeshBasicMaterial({
-            color: '#fbbf24',
-            transparent: true,
-            opacity: 0.0,
+            color: '#0a1823',
             side: THREE.DoubleSide,
           })
         );
         readyRingOuter.rotation.x = -Math.PI / 2;
-        readyRingOuter.position.y = 0.028;
-        root.add(readyRingOuter);
+        scene.add(readyRingOuter, readyRing);
       }
 
       scene.add(root);
@@ -941,6 +1016,7 @@
     let tutorialStep = null;
     let tutorialStart;
     let tutorialJumped = false;
+    let lastShotRecord = null;
     let practiceIndex = 0;
     let practiceDelay = 0;
     let exampleStart = null;
@@ -958,8 +1034,242 @@
 
     for (const type of ['selectstart', 'contextmenu', 'dblclick']) {
       gameContainer.addEventListener(type, (event) => {
-        if (event.target !== cpuLevelSelect) event.preventDefault();
+        const target = event.target instanceof Element ? event.target : event.target.parentElement;
+        if (!target?.closest('input, select')) event.preventDefault();
       });
+    }
+
+    const friendModal = document.getElementById('friends-modal');
+    const friendName = document.getElementById('friend-name');
+    const friendTarget = document.getElementById('friend-target');
+    const friendInvite = document.getElementById('friend-invite');
+    const friendStatus = document.getElementById('friend-status');
+    const friendMode = document.getElementById('friend-mode');
+    const friendHost = document.getElementById('friend-host');
+    const friendJoin = document.getElementById('friend-join');
+    const friendStart = document.getElementById('friend-start');
+    const friendStop = document.getElementById('friend-stop');
+    const friendRoster = document.getElementById('friend-roster');
+    const friendList = document.getElementById('friend-list');
+    const resetButton = document.getElementById('btn-reset');
+    const guestMoves = new Map();
+    let guestFrame = null;
+    let guestAnimationPending = false;
+    let networkSendAt = 0;
+    let receivedAt = 0;
+    let onlineDoublesBefore = false;
+
+    function showFriends() {
+      const locked = friendLink.status !== 'idle';
+      friendList.replaceChildren();
+      for (const friend of FriendPlay.friends) {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = friend.name || FriendPlay.formatCode(friend.id);
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'game-button glass-dark';
+        play.textContent = '対戦';
+        play.disabled = locked;
+        play.addEventListener('click', () => joinFriend(friend.id));
+        const forget = document.createElement('button');
+        forget.type = 'button';
+        forget.className = 'game-button glass-dark';
+        forget.textContent = '外す';
+        forget.setAttribute('aria-label', label.textContent + 'をフレンドから外す');
+        forget.addEventListener('click', () => {
+          FriendPlay.forget(friend.id);
+          showFriends();
+        });
+        row.append(label, play, forget);
+        friendList.append(row);
+      }
+      document.getElementById('saved-friends').hidden = friendList.childElementCount === 0;
+    }
+
+    function clearInput() {
+      for (const key of Object.keys(keys)) keys[key] = false;
+      releaseJoystick();
+      clearStroke();
+    }
+
+    function onlineStatus(room) {
+      const locked = room.mode !== 'idle';
+      friendName.disabled = friendMode.disabled = friendHost.disabled = friendJoin.disabled = locked;
+      friendStop.hidden = !locked;
+      friendStart.hidden = room.role !== 'host' || room.mode !== 'waiting' || room.participants.length === 0;
+      friendRoster.hidden = room.participants.length === 0;
+      friendRoster.textContent = room.participants.length > 0
+        ? '参加中：' + room.participants.join('、') : '';
+      friendStatus.textContent = room.message;
+      showFriends();
+    }
+
+    function startOnline(role, doubles) {
+      friendModal.close();
+      if (guideModal.open) guideModal.close();
+      clearInput();
+      setTutorialStep(null);
+      practiceDelay = 0;
+      onlineDoublesBefore = state.doubles;
+      state.doubles = doubles;
+      guestFrame = null;
+      receivedAt = performance.now();
+      networkSendAt = 0;
+      guestMoves.clear();
+      resetButton.hidden = true;
+      document.getElementById('btn-serve').hidden = true;
+      document.getElementById('btn-tutorial').hidden = true;
+      document.getElementById('btn-shot-practice').hidden = true;
+      document.getElementById('btn-match-mode').hidden = true;
+      cpuLevelSelect.disabled = true;
+      resetMatch(role === 'host' && Math.random() < 0.5 ? 'CPU' : 'PLAYER');
+      if (role === 'guest') setStatus('試合情報を受信しています…');
+    }
+
+    function stopOnline() {
+      clearInput();
+      state.doubles = onlineDoublesBefore;
+      guestFrame = null;
+      guestMoves.clear();
+      resetButton.hidden = false;
+      document.getElementById('btn-serve').hidden = false;
+      document.getElementById('btn-tutorial').hidden = false;
+      document.getElementById('btn-shot-practice').hidden = false;
+      document.getElementById('btn-match-mode').hidden = false;
+      cpuLevelSelect.disabled = false;
+      resetMatch();
+      setStatus('対戦が終了しました。CPUとの試合に戻りました。');
+    }
+
+    function onlineMessage(message, slot, role) {
+      if (role === 'guest') {
+        if (message.kind !== 'frame') return;
+        const frame = FriendMatch.unpack(message, slot);
+        if (!frame) return;
+        if (frame.rally > state.rally) sound.playHit(0.54, frame.shot?.label.includes('スマッシュ') ?? false);
+        if (frame.playerScore > state.playerScore || frame.cpuScore > state.cpuScore) sound.playPoint(frame.playerScore > state.playerScore);
+        guestFrame = frame;
+        guestAnimationPending = true;
+        receivedAt = performance.now();
+        return;
+      }
+      const side = slot === 'ally' ? 'PLAYER' : 'CPU';
+      const entity = state[slot];
+      if (message.kind === 'move') {
+        const move = FriendMatch.input(message, slot);
+        if (move) guestMoves.set(slot, { ...move, time: performance.now() });
+      } else if (message.kind === 'jump') {
+        jumpEntity(entity);
+      } else if (message.kind === 'shot') {
+        const stroke = FriendMatch.stroke(message);
+        if (stroke) queueEntityStroke(stroke, entity, side);
+      } else if (message.kind === 'resume') {
+        requestNextGame();
+      }
+    }
+
+    const friendLink = FriendPlay.create({
+      status: onlineStatus, start: startOnline, stop: stopOnline, message: onlineMessage,
+    });
+
+    function joinFriend(id) {
+      FriendPlay.setName(friendName.value);
+      friendLink.start(id);
+    }
+
+    function showFriendModal() {
+      clearInput();
+      if (!friendModal.open) friendModal.showModal();
+      showFriends();
+    }
+
+    document.getElementById('own-friend-code').textContent = FriendPlay.formatCode(FriendPlay.code);
+    friendName.value = FriendPlay.name;
+    document.getElementById('btn-friends').addEventListener('click', showFriendModal);
+    document.getElementById('friend-close').addEventListener('click', () => friendModal.close());
+    friendModal.addEventListener('close', () => threeCanvas.focus({ preventScroll: true }));
+    document.getElementById('friend-form').addEventListener('submit', event => {
+      event.preventDefault();
+      joinFriend(friendTarget.value);
+    });
+    document.getElementById('friend-save').addEventListener('click', () => {
+      friendStatus.textContent = FriendPlay.saveFriend(friendTarget.value)
+        ? 'フレンドに追加しました。' : '相手の16桁のフレンドコードを確認してください。';
+      showFriends();
+    });
+    friendHost.addEventListener('click', () => {
+      FriendPlay.setName(friendName.value);
+      friendLink.start(null, friendMode.value === 'doubles');
+    });
+    friendStart.addEventListener('click', () => friendLink.begin());
+    friendStop.addEventListener('click', () => friendLink.stop('対戦の接続を終了しました。'));
+    document.getElementById('friend-copy').addEventListener('click', async () => {
+      const invite = FriendPlay.invitation();
+      try {
+        await navigator.clipboard.writeText(invite);
+        friendStatus.textContent = '招待リンクをコピーしました。待機を開始してから相手に送ってください。';
+      } catch {
+        friendInvite.value = invite;
+        friendInvite.hidden = false;
+        friendInvite.select();
+        friendStatus.textContent = '表示した招待リンクをコピーしてください。';
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      if (friendLink.status !== 'idle') friendLink.stop();
+    });
+
+    function stepGuest(input, dt, now) {
+      if (now >= networkSendAt) {
+        networkSendAt = now + 45;
+        friendLink.send({ kind: 'move', ...input });
+      }
+      if (!guestFrame) return;
+      const frame = guestFrame;
+      const blend = 1 - Math.exp(-dt * 22);
+      const fresh = guestAnimationPending;
+      const onNewPoint = frame.phase === 'SERVE_WAIT' && state.phase !== 'SERVE_WAIT';
+      state.phase = frame.phase;
+      state.server = frame.server;
+      state.lastHitter = frame.lastHitter;
+      state.rally = frame.rally;
+      state.playerScore = frame.playerScore;
+      state.cpuScore = frame.cpuScore;
+      state.match = frame.match;
+      state.service = frame.service ? { receiver: receiverActor() } : null;
+      state.landing = frame.landing;
+      state.pointTimer = frame.pointTimer;
+
+      for (const slot of ['player', 'cpu', 'ally', 'rival']) {
+        const actor = state[slot];
+        const target = frame[slot];
+        const position = { x: actor.x, y: actor.y, z: actor.z };
+        if (fresh) Object.assign(actor, target);
+        const mix = onNewPoint || Math.hypot(position.x - target.x, position.z - target.z) > 2 ? 1 : blend;
+        for (const axis of ['x', 'y', 'z']) actor[axis] = THREE.MathUtils.lerp(position[axis], target[axis], mix);
+      }
+      const ball = state.shuttle;
+      const position = { x: ball.x, y: ball.y, z: ball.z };
+      const ballMix = ball.active && frame.shuttle.active ? blend : 1;
+      Object.assign(ball, frame.shuttle);
+      for (const axis of ['x', 'y', 'z']) ball[axis] = THREE.MathUtils.lerp(position[axis], frame.shuttle[axis], ballMix);
+
+      if (fresh) {
+        if (frame.shot) showShot(frame.shot.label, frame.shot.detail, frame.shot.color);
+        else lastShot.hidden = true;
+        if (frame.phase === 'SERVE_WAIT') setStatus(serveHint());
+        else if (frame.phase === 'RALLY') setStatus(frame.lastHitter === 'PLAYER' ? '相手の返球に備える' : '相手の打球が来ます');
+        else if (frame.phase === 'POINT_OVER') {
+          const point = frame.server === 'PLAYER' ? '自分のチームの得点' : '相手のチームの得点';
+          setStatus(frame.pointReason ? `${frame.pointReason}。${point}` : point);
+        }
+        else if (frame.phase === 'MATCH_OVER') setStatus(frame.server === 'PLAYER' ? '試合終了・勝利しました' : '試合終了・相手の勝利');
+        else setStatus(frame.status);
+        updateHUD();
+      }
+      if (now - receivedAt > 2600) setStatus('相手からの通信を待っています…');
+      guestAnimationPending = false;
     }
 
     function updateJoystick(event) {
@@ -1010,18 +1320,22 @@
       }
     }
 
+    function jumpEntity(entity) {
+      if (!entity.grounded || entity.jumpWindup > 0 || state.pendingHit?.serve ||
+          ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) return;
+      entity.jumpWindup = 0.095;
+      if (entity === state.player && tutorialStep === 'JUMP') tutorialJumped = true;
+    }
+
     function triggerJump() {
       sound.unlock();
-      const player = state.player;
-      if (!player.grounded || player.jumpWindup > 0 || state.pendingHit?.serve ||
-          ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) return;
-      player.jumpWindup = 0.095;
-      if (tutorialStep === 'JUMP') tutorialJumped = true;
+      if (friendLink.role === 'guest') friendLink.send({ kind: 'jump' });
+      else jumpEntity(state.player);
     }
 
     const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
     window.addEventListener('keydown', (event) => {
-      if (guideModal.open) return;
+      if (guideModal.open || friendModal.open) return;
       if (moveKeys.has(event.code)) {
         event.preventDefault();
         keys[event.code] = true;
@@ -1130,6 +1444,7 @@
       Object.assign(state.player, { x: 0, z: 4.3, y: 0, vx: 0, vy: 0, vz: 0, grounded: true, landSquash: 0, jumpWindup: 0 });
       Object.assign(state.cpu, { x: 0, z: -4.4, vx: 0, vz: 0 });
       lastShot.hidden = true;
+      lastShotRecord = null;
       resetForServe(server);
     }
 
@@ -1140,10 +1455,15 @@
       state.doubles = matchMode.value === 'doubles';
       resetMatch(Math.random() < 0.5 ? 'CPU' : 'PLAYER');
     });
-    matchNext.addEventListener('click', event => {
-      event.currentTarget.blur();
+    function requestNextGame() {
       if (state.phase === 'MATCH_OVER') resetMatch(Math.random() < 0.5 ? 'CPU' : 'PLAYER');
       else resumeMatch();
+    }
+
+    matchNext.addEventListener('click', event => {
+      event.currentTarget.blur();
+      if (friendLink.role === 'guest') friendLink.send({ kind: 'resume' });
+      else requestNextGame();
     });
 
     document.getElementById('btn-guide').addEventListener('click', () => {
@@ -1374,11 +1694,17 @@
         practiceStroke(stroke);
         return;
       }
-      if (state.phase === 'SERVE_WAIT' && state.server === 'PLAYER') {
-        if (inMatch() && (serverActor() !== state.player || !state.player.grounded || state.player.jumpWindup > 0)) return;
-        state.pendingHit = { stroke, timer: beginSwing(state.player, 'SERVE', stroke.aim), serve: true };
-      } else if (state.phase === 'RALLY' && state.lastHitter === 'CPU') {
-        state.queuedStroke = { stroke, timer: RECEIVE_BUFFER };
+      if (friendLink.role === 'guest') friendLink.send({ kind: 'shot', ...stroke });
+      else queueEntityStroke(stroke, state.player, 'PLAYER');
+    }
+
+    function queueEntityStroke(stroke, player, side) {
+      if (state.pendingHit) return;
+      if (state.phase === 'SERVE_WAIT' && state.server === side && serverActor() === player) {
+        if (inMatch() && (!player.grounded || player.jumpWindup > 0)) return;
+        state.pendingHit = { stroke, player, side, timer: beginSwing(player, 'SERVE', stroke.aim), serve: true };
+      } else if (state.phase === 'RALLY' && state.lastHitter !== side && canTakeServe(player)) {
+        state.queuedStroke = { stroke, player, side, timer: RECEIVE_BUFFER };
       }
     }
 
@@ -1405,14 +1731,17 @@
         const queued = state.queuedStroke;
         queued.timer -= dt;
         const contactSoon = shuttlePosition(SWING_CONTACT_LEAD);
-        if (canTakeServe(state.player) && canReceive(state.player, 1, RACKET_REACH, contactSoon)) {
-          const stroke = selectContactStroke(queued.stroke, contactSoon.y, state.player);
+        const { player, side } = queued;
+        const facing = MatchRules.facing(side);
+        if (canTakeServe(player) && canReceive(player, facing, RACKET_REACH, contactSoon)) {
+          const stroke = selectContactStroke(queued.stroke, contactSoon.y, player);
           const animation = Strokes.shots[stroke.type].animation;
-          state.pendingHit = { stroke, requestedType: queued.stroke.type, timer: beginSwing(state.player, animation, stroke.aim, contactSoon) };
+          state.pendingHit = { stroke, player, side, requestedType: queued.stroke.type,
+            timer: beginSwing(player, animation, stroke.aim, contactSoon) };
           state.queuedStroke = null;
         } else if (queued.timer <= 0) {
           state.queuedStroke = null;
-          setStatus('落下地点に近づき、届くところでなぞって返球');
+          if (queued.player === state.player) setStatus('落下地点に近づき、届くところでなぞって返球');
         }
       }
 
@@ -1421,14 +1750,19 @@
       hit.timer -= dt;
       if (hit.timer > 0) return;
       state.pendingHit = null;
-      if (!hit.serve && !hit.practice && !canReceive(state.player, 1, RACKET_REACH + 0.17)) {
-        setStatus('空振り。シャトルを引きつけて返球');
+      const player = hit.player ?? state.player;
+      const side = hit.side ?? 'PLAYER';
+      const facing = MatchRules.facing(side);
+      if (!hit.serve && !hit.practice && (state.lastHitter === side || !canTakeServe(player) ||
+          !canReceive(player, facing, RACKET_REACH + 0.17))) {
+        if (player === state.player) setStatus('空振り。シャトルを引きつけて返球');
         return;
       }
 
       const { stroke } = hit;
       const shot = Strokes.shots[stroke.type];
       const target = Strokes.trajectory(stroke, MatchRules.width(state.doubles) / 2);
+      target.x *= facing;
       if (hit.serve) {
         startServiceFlight();
         state.phase = 'RALLY';
@@ -1436,9 +1770,9 @@
           setTutorialStep('INTRO_FLIGHT');
           practiceDelay = 0.98;
         }
-        state.shuttle.x = state.player.x + 0.28;
-        state.shuttle.y = state.player.y + 1.04;
-        state.shuttle.z = state.player.z - 0.4;
+        state.shuttle.x = player.x + facing * 0.28;
+        state.shuttle.y = player.y + 1.04;
+        state.shuttle.z = player.z - facing * 0.4;
         target.depth = shot.animation === 'DROP' ? 2.47 : 4.85 + stroke.power * 0.65;
         target.loft = shot.animation === 'DROP' ? 42 - stroke.power * 6 : 38 - stroke.power * 5;
         if (state.service && Math.abs(stroke.aim) < 0.18) target.x = -state.service.xSign * 1.15;
@@ -1449,18 +1783,19 @@
         state.cameraShake = 0.06 * stroke.power;
       }
 
-      state.lastHitter = 'PLAYER';
+      state.lastHitter = side;
       if (!hit.practice) state.rally++;
-      const distance = Math.hypot(target.x - state.shuttle.x, -target.depth - state.shuttle.z);
+      const targetZ = -facing * target.depth;
+      const distance = Math.hypot(target.x - state.shuttle.x, targetZ - state.shuttle.z);
       const descent = Math.atan2(state.shuttle.y - ShuttlePhysics.floor, distance);
       const steepness = stroke.type === 'HALF_SMASH' ? 0.39 + stroke.power * 0.14 : 0.64 + stroke.power * 0.18;
       const angle = target.loft === null ? -descent * steepness
         : THREE.MathUtils.degToRad(target.loft);
-      const speed = launchShuttleTo(target.x, -target.depth, angle);
-      const side = Math.abs(stroke.aim) < 0.12 ? '中央' : stroke.aim < 0 ? '左' : '右';
+      const speed = launchShuttleTo(target.x, targetZ, angle);
+      const direction = Math.abs(stroke.aim) < 0.12 ? '中央' : stroke.aim < 0 ? '左' : '右';
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
-      showShot(shotLabel, `${side}・時速${speed}キロ${adjustment}`, shot.color);
+      showShot(shotLabel, `${direction}・時速${speed}キロ${adjustment}`, shot.color);
       setStatus('相手の返球に備える');
       sound.playHit(stroke.power, !hit.serve && shot.animation === 'SMASH');
       updateHUD();
@@ -1540,6 +1875,7 @@
       state.shuttle.active = false;
       state.shuttle.vx = state.shuttle.vy = state.shuttle.vz = 0;
       state.pointTimer = 1.1;
+      state.pointReason = null;
       for (const entity of [...team('PLAYER'), ...team('CPU')]) {
         entity.returnTimer = 0;
         entity.reactionRemaining = 0;
@@ -1573,6 +1909,7 @@
       state.shuttle.active = false;
       state.service = null;
       state.server = winner;
+      state.pointReason = reason;
 
       if (winner === 'PLAYER') state.playerScore++;
       else state.cpuScore++;
@@ -1611,6 +1948,7 @@
       const actors = [{ entity: state.cpu, side: 'CPU', index: 0 }];
       if (doubles) actors.push({ entity: state.rival, side: 'CPU', index: 1 }, { entity: state.ally, side: 'PLAYER', index: 1 });
       for (const { entity, side, index } of actors) {
+        if (isHuman(entity)) continue;
         const facing = MatchRules.facing(side);
         const halfWidth = MatchRules.width(doubles) / 2;
         const pursue = entity === chaser;
@@ -1692,59 +2030,28 @@
         else clearStroke();
       }
 
-      // ---- Player Movement ----
-      let inputX = state.player.moveX;
-      let inputZ = state.player.moveZ;
-      if (keys['KeyA'] || keys['ArrowLeft']) inputX = -1;
-      if (keys['KeyD'] || keys['ArrowRight']) inputX = 1;
-      if (keys['KeyW'] || keys['ArrowUp']) inputZ = -1;
-      if (keys['KeyS'] || keys['ArrowDown']) inputZ = 1;
-      if (tutorialStep === 'SHOTS' || (state.phase === 'SERVE_WAIT' && inMatch()) ||
-          ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) inputX = inputZ = 0;
+      const input = localMovement();
+      const now = performance.now();
+      if (friendLink.role === 'guest') {
+        stepGuest(input, dt, now);
+        renderFrame(dt);
+        return;
+      }
 
-      const moveSpeed = 5.6;
-      const length = Math.max(1, Math.hypot(inputX, inputZ));
-      const previousX = state.player.x;
-      const previousZ = state.player.z;
-      const damping = 1 - Math.exp(-dt * 17);
-      const nextVX = THREE.MathUtils.lerp(state.player.vx, inputX * moveSpeed / length, damping);
-      const nextVZ = THREE.MathUtils.lerp(state.player.vz, inputZ * moveSpeed / length, damping);
-      const halfWidth = MatchRules.width(state.doubles) / 2;
-      state.player.x = THREE.MathUtils.clamp(previousX + nextVX * dt, -halfWidth - 0.3, halfWidth + 0.3);
-      state.player.z = THREE.MathUtils.clamp(previousZ + nextVZ * dt, 0.85, HALF_L + 0.4);
-      state.player.vx = (state.player.x - previousX) / Math.max(0.001, dt);
-      state.player.vz = (state.player.z - previousZ) / Math.max(0.001, dt);
-
-      const player = state.player;
-      if (!player.grounded) {
-        player.y += player.vy * dt - 7.25 * dt * dt;
-        player.vy -= 14.5 * dt;
-        if (player.y <= 0 && player.vy < 0) {
-          player.landSquash = Math.min(0.29, -player.vy * 0.058);
-          player.y = player.vy = 0;
-          player.grounded = true;
-          if (tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
-        }
-      } else if (player.jumpWindup > 0) {
-        player.jumpWindup = Math.max(0, player.jumpWindup - dt);
-        if (player.jumpWindup === 0) {
-          player.vy = 4.65;
-          player.grounded = false;
-          sound.playJump();
+      moveHuman(state.player, 'PLAYER', input, dt);
+      if (friendLink.role === 'host') {
+        for (const slot of ['cpu', 'ally', 'rival']) {
+          if (!friendLink.hasHuman(slot)) continue;
+          const latest = guestMoves.get(slot);
+          const input = latest && now - latest.time < 950 ? latest : { x: 0, z: 0 };
+          moveHuman(state[slot], slot === 'ally' ? 'PLAYER' : 'CPU', input, dt);
         }
       }
-      if (tutorialStep === 'MOVE' && Math.hypot(player.x - tutorialStart.x, player.z - tutorialStart.z) >= 0.48) {
+      if (tutorialStep === 'MOVE' && Math.hypot(state.player.x - tutorialStart.x, state.player.z - tutorialStart.z) >= 0.48) {
         setTutorialStep('JUMP');
       }
 
       updatePlayerHit(dt);
-      Athlete.update(playerChar, state.player, state.shuttle, dt);
-
-      const inRange = state.phase === 'RALLY' && state.lastHitter === 'CPU' &&
-        canTakeServe(state.player) && canReceive(state.player, 1);
-      playerChar.readyRing.material.color.set(inRange ? '#34d399' : '#38bdf8');
-      playerChar.readyRing.material.opacity = inRange ? 0.76 : 0.22;
-      playerChar.readyRingOuter.material.opacity = inRange ? 0.65 : 0;
 
       if (state.phase === 'SERVE_WAIT') {
         const server = serverActor();
@@ -1752,7 +2059,7 @@
         state.shuttle.x = server.x + facing * 0.32;
         state.shuttle.y = server.y + 1.04;
         state.shuttle.z = server.z - facing * 0.32;
-        if (server !== state.player) {
+        if (!isHuman(server)) {
           state.pointTimer -= dt;
           if (state.pointTimer <= 0 && !server.serving) {
             server.serving = true;
@@ -1792,9 +2099,8 @@
           const winner = shuttle.z < 0 ? 'PLAYER' : 'CPU';
           if (state.phase === 'PRACTICE') {
             shuttle.active = false;
-            practiceResult.textContent = shuttle.touchedNet || shuttle.belowNet
-              ? '打ち方は合っています。打点や強さでネットにかかることがあります。'
-              : '打ち方は合っています。';
+            if (shuttle.touchedNet || shuttle.belowNet) practiceResult.textContent = '打ち方は合っています。打点や強さでネットにかかることがあります。';
+            else practiceResult.textContent = isIn ? '打ち方は合っています。' : '打ち方は合っています。アウトを防ぐには、強さや横へのなぞり幅を抑えましょう。';
             practiceDelay = 0.8;
           } else if (tutorialStep === 'INTRO_FLIGHT') {
             shuttle.active = false;
@@ -1806,11 +2112,77 @@
         }
       }
 
+      advanceComputerPlayers(dt);
+      if (friendLink.role === 'host' && now >= networkSendAt) {
+        networkSendAt = now + 45;
+        friendLink.send(FriendMatch.pack(state, lastShotRecord, statusTextEl.textContent));
+      }
+      renderFrame(dt);
+    }
+
+    function localMovement() {
+      let x = state.player.moveX;
+      let z = state.player.moveZ;
+      if (keys['KeyA'] || keys['ArrowLeft']) x = -1;
+      if (keys['KeyD'] || keys['ArrowRight']) x = 1;
+      if (keys['KeyW'] || keys['ArrowUp']) z = -1;
+      if (keys['KeyS'] || keys['ArrowDown']) z = 1;
+      return { x, z };
+    }
+
+    function moveHuman(entity, side, input, dt) {
+      let { x, z } = input;
+      if (tutorialStep === 'SHOTS' || (state.phase === 'SERVE_WAIT' && inMatch()) ||
+          ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) x = z = 0;
+      const facing = MatchRules.facing(side);
+      const halfWidth = MatchRules.width(state.doubles) / 2;
+      const moveSpeed = 5.6 / Math.max(1, Math.hypot(x, z));
+      const damping = 1 - Math.exp(-dt * 17);
+      const oldX = entity.x;
+      const oldZ = entity.z;
+      entity.vx = THREE.MathUtils.lerp(entity.vx, x * moveSpeed, damping);
+      entity.vz = THREE.MathUtils.lerp(entity.vz, z * moveSpeed, damping);
+      entity.x = THREE.MathUtils.clamp(oldX + entity.vx * dt, -halfWidth - 0.3, halfWidth + 0.3);
+      entity.z = THREE.MathUtils.clamp((oldZ + entity.vz * dt) * facing, 0.85, HALF_L + 0.4) * facing;
+      entity.vx = (entity.x - oldX) / Math.max(0.001, dt);
+      entity.vz = (entity.z - oldZ) / Math.max(0.001, dt);
+
+      if (!entity.grounded) {
+        entity.y += entity.vy * dt - 7.25 * dt * dt;
+        entity.vy -= 14.5 * dt;
+        if (entity.y <= 0 && entity.vy < 0) {
+          entity.landSquash = Math.min(0.29, -entity.vy * 0.058);
+          entity.y = entity.vy = 0;
+          entity.grounded = true;
+          if (entity === state.player && tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
+        }
+      } else if (entity.jumpWindup > 0) {
+        entity.jumpWindup = Math.max(0, entity.jumpWindup - dt);
+        if (entity.jumpWindup === 0) {
+          entity.vy = 4.65;
+          entity.grounded = false;
+          if (entity === state.player) sound.playJump();
+        }
+      }
+    }
+
+    function renderFrame(dt) {
+      Athlete.update(playerChar, state.player, state.shuttle, dt);
+      const inRange = state.phase === 'RALLY' && state.lastHitter === 'CPU' &&
+        canTakeServe(state.player) && canReceive(state.player, 1);
+      playerChar.readyRing.material.color.set(inRange ? '#86efac' : '#67e8f9');
+      playerChar.readyRing.position.set(state.player.x, 0.048, state.player.z);
+      playerChar.readyRingOuter.position.set(state.player.x, 0.044, state.player.z);
       // Predicted Landing Target Marker
       if (state.shuttle.active && state.landing) {
         const landing = state.landing;
         landingMarker.visible = true;
         landingDot.visible = true;
+        const inBounds = state.service
+          ? MatchRules.serviceIn(landing.x, landing.z, state.server, pointsFor(state.server), state.doubles)
+          : MatchRules.rallyIn(landing.x, landing.z, state.doubles);
+        landingMarker.material.color.set(inBounds ? '#fbbf24' : '#fb7185');
+        landingDot.material.color.copy(landingMarker.material.color);
         landingMarker.position.set(landing.x, 0.035, landing.z);
         landingDot.position.set(landing.x, 0.036, landing.z);
         const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.12;
@@ -1820,7 +2192,6 @@
         landingDot.visible = false;
       }
 
-      advanceComputerPlayers(dt);
       Athlete.update(cpuChar, state.cpu, state.shuttle, dt);
       allyChar.root.visible = rivalChar.root.visible = state.doubles && inMatch();
       if (allyChar.root.visible) {
@@ -1837,9 +2208,8 @@
       } else if (state.phase === 'SERVE_WAIT') {
         const entity = serverActor();
         const server = characterFor(entity);
-        const releaseTimer = entity === state.player
-          ? state.pendingHit?.timer ?? 0.17
-          : entity.serving ? state.pointTimer : 0.17;
+        const releaseTimer = state.pendingHit?.serve && (state.pendingHit.player ?? state.player) === entity
+          ? state.pendingHit.timer : entity.serving ? state.pointTimer : 0.17;
         const release = THREE.MathUtils.smoothstep(0.17 - releaseTimer, 0.065, 0.17);
         server.left.hand.localToWorld(heldShuttle.set(0, -0.065, -0.028));
         shuttleGroup.position.lerp(scene.worldToLocal(heldShuttle), 1 - release);
@@ -1888,6 +2258,11 @@
     }
     else if (!practiceComplete) startShotPractice();
     else resetForServe('PLAYER');
+    const linkCode = FriendPlay.cleanCode(new URLSearchParams(location.search).get('friend'));
+    if (linkCode && linkCode !== FriendPlay.code) {
+      friendTarget.value = FriendPlay.formatCode(linkCode);
+      showFriendModal();
+    }
     animate();
   </script>
 </body>

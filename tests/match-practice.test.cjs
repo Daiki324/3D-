@@ -5,9 +5,9 @@ const test = require('node:test');
 const { runInNewContext } = require('node:vm');
 
 const source = name => readFileSync(join(__dirname, '..', name), 'utf8');
-const { rules, practice, strokes } = runInNewContext(
+const { rules, practice, strokes, online } = runInNewContext(
   [source('match-rules.js'), source('strokes.js'), source('shot-practice.js'),
-    '({ rules: MatchRules, practice: ShotPractice, strokes: Strokes })'].join('\n'),
+    source('online-match.js'), '({ rules: MatchRules, practice: ShotPractice, strokes: Strokes, online: FriendMatch })'].join('\n'),
 );
 
 test('all nine animated demonstrations produce the advertised game shot', () => {
@@ -67,4 +67,34 @@ test('doubles keeps the serving partner on a won service point and enforces diag
   assert.equal(rules.serviceIn(1.2, -6.2, 'PLAYER', 1, false), true);
   assert.equal(rules.rallyIn(2.9, 5, true), true);
   assert.equal(rules.rallyIn(2.9, 5, false), false);
+});
+
+test('each online doubles seat sees itself and its own service order', () => {
+  const actor = (x, z) => ({ x, z, grounded: true, swingType: 'CLEAR', swingDuration: 0.42 });
+  const state = {
+    phase: 'RALLY', server: 'CPU', lastHitter: 'CPU', rally: 1,
+    playerScore: 2, cpuScore: 3, match: rules.match(rules.current(), true),
+    player: actor(0.7, 3), ally: actor(-1.2, 5), cpu: actor(-0.7, -3), rival: actor(1.2, -5),
+    shuttle: { x: 0.3, y: 1.9, z: 2.1, vx: 0.2, vy: -1, vz: 0.4, active: true },
+    landing: { x: 0.7, z: 4.6 }, pointTimer: 0, service: {},
+  };
+  const packet = online.pack(state, null, '');
+  for (const slot of ['cpu', 'ally', 'rival']) {
+    const frame = online.unpack(packet, slot);
+    const facing = slot === 'ally' ? 1 : -1;
+    assert.equal(frame.player.x, state[slot].x * facing);
+    assert.equal(frame.player.z, state[slot].z * facing);
+    assert.equal(frame.landing.x, state.landing.x * facing);
+    assert.equal(frame.playerScore, slot === 'ally' ? 2 : 3);
+    assert.equal(frame.server, slot === 'ally' ? 'CPU' : 'PLAYER');
+    const score = frame.server === 'PLAYER' ? frame.playerScore : frame.cpuScore;
+    const serverIndex = rules.serverIndex(frame.match, frame.server, score);
+    const server = frame.server === 'PLAYER'
+      ? [frame.player, frame.ally][serverIndex] : [frame.cpu, frame.rival][serverIndex];
+    assert.equal(server.x, state.rival.x * facing);
+    assert.equal(online.input({ x: 0.5, z: -1 }, slot).x, 0.5 * facing);
+  }
+  assert.equal(online.input({ x: 2, z: 0 }, 'cpu'), null);
+  assert.equal(online.stroke({ type: 'DRIVE', aim: 0, power: 2 }), null);
+  assert.equal(online.unpack({ ...packet, actors: {} }, 'cpu'), null);
 });

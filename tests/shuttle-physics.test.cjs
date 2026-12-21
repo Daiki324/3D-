@@ -4,8 +4,10 @@ const { join } = require('node:path');
 const test = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-const physics = runInNewContext(
-  readFileSync(join(__dirname, '../shuttle-physics.js'), 'utf8') + '\nShuttlePhysics',
+const { physics, strokes, rules } = runInNewContext(
+  ['shuttle-physics.js', 'strokes.js', 'match-rules.js']
+    .map(file => readFileSync(join(__dirname, '..', file), 'utf8'))
+    .concat('({ physics: ShuttlePhysics, strokes: Strokes, rules: MatchRules })').join('\n'),
 );
 const net = physics.makeNet(6.1, 1.55);
 const incoming = (y, vz, x = 0) => ({ x, y, z: 0.4, vx: 0, vy: 0, vz });
@@ -62,5 +64,33 @@ test('landing prediction and frame-by-frame flight agree for both court sides', 
     }
     assert.equal(shuttle.y, physics.floor);
     assert.ok(Math.hypot(shuttle.x - expected.x, shuttle.z - expected.z) < 0.015);
+  }
+});
+
+test('extreme aim and power can land past the painted lines', () => {
+  for (const doubles of [false, true]) {
+    function drive(aim, power) {
+      const body = { x: 0, y: 2.5, z: 2.1 };
+      const target = strokes.trajectory({ type: 'DRIVE', aim, power }, rules.width(doubles) / 2);
+      physics.launch(body, target.x, -target.depth, target.loft * Math.PI / 180);
+      for (let frame = 0; frame < 500; frame++) {
+        if (physics.advance(body, 1 / 60, net).landed) break;
+      }
+      assert.equal(body.y, physics.floor);
+      assert.equal(body.touchedNet, false);
+      return body;
+    }
+
+    const controlled = drive(0.7, 0.62);
+    assert.equal(rules.rallyIn(controlled.x, controlled.z, doubles), true);
+    for (const side of [-1, 1]) {
+      const wide = drive(side, 0.62);
+      assert.ok(wide.x * side > rules.width(doubles) / 2);
+      assert.equal(rules.rallyIn(wide.x, wide.z, doubles), false);
+    }
+    const long = drive(0, 1);
+    assert.ok(-long.z > rules.halfLength);
+    assert.equal(rules.rallyIn(long.x, long.z, doubles), false);
+    assert.equal(rules.rallyIn(rules.width(doubles) / 2, rules.halfLength, doubles), true);
   }
 });

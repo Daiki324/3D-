@@ -67,6 +67,6 @@ const MatchRules = (() => {
       Math.abs(z) <= halfLength + lineHalfWidth;
   }
 
-  return { current, facing, opponent, width, serviceSide, match, gameWon, recordPoint, nextGame,
+  return { current, facing, opponent, width, halfLength, serviceSide, match, gameWon, recordPoint, nextGame,
     serverIndex, receiverIndex, serviceIn, rallyIn };
 })();

@@ -1,15 +1,15 @@
 // Gesture coordinates use the same units as the shot classifier.
 const ShotPractice = (() => {
   const lessons = [
-    { type: 'DRIVE', text: '右半分で、横へすばやくなぞります。', points: [[0, 0], [0.58, -0.05]], ms: 285, height: 1.63, z: 2.8 },
+    { type: 'DRIVE', text: '右半分で、横へすばやくなぞります。線が長すぎるとサイドアウトになります。', points: [[0, 0], [0.39, -0.04]], ms: 195, height: 1.63, z: 2.8 },
     { type: 'DROP', text: '中くらいの長さを、ゆっくりまっすぐ上へ。', points: [[0, 0], [0.02, -0.27]], ms: 445, height: 1.86, z: 2.65 },
     { type: 'HAIRPIN', text: 'ネット際で、ごく短くゆっくり上へ。', points: [[0, 0], [0.02, -0.13]], ms: 285, height: 1.58, z: 1.35 },
     { type: 'CUT', text: '斜め上へ、短い弧をゆっくり描きます。', points: [[0, 0], [0.16, 0], [0.28, -0.09], [0.29, -0.29]], ms: 495, height: 2.10, z: 2.8 },
     { type: 'LOB', text: '左上か右上に向けて、大きく弧を描きます。', points: [[0, 0], [0.24, -0.02], [0.41, -0.18], [0.46, -0.54]], ms: 430, height: 1.05, z: 2.35 },
     { type: 'HIGH_CLEAR', text: '長い弧を描いて、始点のほぼ真上で離します。', points: [[0, 0], [-0.20, -0.14], [-0.20, -0.37], [0, -0.61]], ms: 620, height: 2.15, z: 3.4 },
     { type: 'HALF_SMASH', text: '長くまっすぐ上へ、中くらいの速さでなぞります。', points: [[0, 0], [0.04, -0.46]], ms: 329, height: 2.27, z: 2.65 },
-    { type: 'SMASH', text: '長くまっすぐ上へ、すばやくなぞって離します。', points: [[0, 0], [0.04, -0.55]], ms: 187, height: 2.59, z: 2.15 },
-    { type: 'JUMP_SMASH', text: 'ジャンプして、空中で長くまっすぐ上へすばやく。', points: [[0, 0], [0.02, -0.57]], ms: 150, height: 2.94, z: 2.2 },
+    { type: 'SMASH', text: '長くまっすぐ上へ、すばやくなぞって離します。', points: [[0, 0], [0.04, -0.55]], ms: 222, height: 2.59, z: 2.15 },
+    { type: 'JUMP_SMASH', text: 'ジャンプして、空中で長くまっすぐ上へすばやく。', points: [[0, 0], [0.02, -0.57]], ms: 223, height: 2.94, z: 2.2 },
   ];
 
   function draw(canvas, lesson, progress) {

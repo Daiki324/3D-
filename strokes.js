@@ -1,12 +1,12 @@
 /* Gesture distances are normalized independently of the input surface. Positive y is down. */
 const Strokes = (() => {
   const shots = {
-    JUMP_SMASH: { label: 'ジャンプスマッシュ', animation: 'SMASH', color: '#fbbf24', depth: [3.55, 4.80], loft: null },
-    SMASH: { label: 'スマッシュ', animation: 'SMASH', color: '#fb7185', depth: [3.55, 4.85], loft: null },
+    JUMP_SMASH: { label: 'ジャンプスマッシュ', animation: 'SMASH', color: '#fbbf24', depth: [3.55, 4.80], loft: null, overhit: 2.3 },
+    SMASH: { label: 'スマッシュ', animation: 'SMASH', color: '#fb7185', depth: [3.55, 4.85], loft: null, overhit: 2.3 },
     HALF_SMASH: { label: 'ハーフスマッシュ', animation: 'SMASH', color: '#fb923c', depth: [3.30, 4.55], loft: null },
-    DRIVE: { label: 'ドライブ', animation: 'DRIVE', color: '#facc15', depth: [4.3, 5.75], loft: [12, 6] },
-    HIGH_CLEAR: { label: 'ハイクリア', animation: 'CLEAR', color: '#38bdf8', depth: [5.45, 6.87], loft: [42, 49] },
-    LOB: { label: 'ロブ', animation: 'LIFT', color: '#22d3ee', depth: [4.8, 6.03], loft: [49, 54] },
+    DRIVE: { label: 'ドライブ', animation: 'DRIVE', color: '#facc15', depth: [4.3, 5.75], loft: [12, 6], overhit: 1.55 },
+    HIGH_CLEAR: { label: 'ハイクリア', animation: 'CLEAR', color: '#38bdf8', depth: [5.45, 6.87], loft: [42, 49], overhit: 0.55 },
+    LOB: { label: 'ロブ', animation: 'LIFT', color: '#22d3ee', depth: [4.8, 6.03], loft: [49, 54], overhit: 1.3 },
     CUT: { label: 'カット', animation: 'DROP', color: '#a78bfa', depth: [1.32, 2.21], loft: [19, 13] },
     DROP: { label: 'ドロップ', animation: 'DROP', color: '#2dd4bf', depth: [1.55, 2.75], loft: [25, 17] },
     HAIRPIN: { label: 'ヘアピン', animation: 'DROP', color: '#34d399', depth: [0.48, 1.12], loft: [47, 33] },
@@ -67,9 +67,11 @@ const Strokes = (() => {
 
   function trajectory(stroke, halfWidth) {
     const shot = shots[stroke.type];
+    const wideAim = clamp((Math.abs(stroke.aim) - 0.67) / 0.33, 0, 1);
+    const excessPower = clamp((stroke.power - 0.84) / 0.16, 0, 1);
     return {
-      x: stroke.aim * (halfWidth - 0.32),
-      depth: lerp(shot.depth, stroke.power),
+      x: stroke.aim * (halfWidth - 0.32) + Math.sign(stroke.aim) * wideAim ** 2 * 0.94,
+      depth: lerp(shot.depth, stroke.power) + (shot.overhit ?? 0) * excessPower ** 2,
       loft: shot.loft ? lerp(shot.loft, stroke.power) : null,
     };
   }
