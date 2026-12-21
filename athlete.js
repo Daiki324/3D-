@@ -27,7 +27,7 @@ const Athlete = (() => {
   }
 
   // Elliptical sections from bottom to top. Depth and center vary along the body.
-  function contour(rings, segments = 24, fold = 0) {
+  function contour(rings, segments = 24, fold = 0, shape) {
     const positions = [];
     const uvs = [];
     const indices = [];
@@ -35,11 +35,10 @@ const Athlete = (() => {
       for (let i = 0; i < segments; i++) {
         const angle = i * Math.PI * 2 / segments;
         const wrinkle = 1 + fold * Math.sin(angle * 5 + row * 0.82);
-        positions.push(
-          Math.sin(angle) * width * wrinkle,
-          y + Math.cos(angle * 3 - row * 0.57) * fold * 0.12,
-          centerZ - Math.cos(angle) * depth * wrinkle,
-        );
+        const x = Math.sin(angle) * width * wrinkle;
+        const height = y + Math.cos(angle * 3 - row * 0.57) * fold * 0.12;
+        const z = centerZ - Math.cos(angle) * depth * wrinkle;
+        positions.push(x, height, z + (shape ? shape(x, height, z) : 0));
         uvs.push(i / segments, row / (rings.length - 1));
         if (row + 1 === rings.length) continue;
         const a = row * segments + i;
@@ -93,15 +92,35 @@ const Athlete = (() => {
       const brow = y - (0.183 - (x - 0.035) ** 2 * 8);
       const eyebrow = Math.exp(-((brow / 0.004) ** 2)) * front *
         smooth((x - 0.013) / 0.009) * smooth((0.062 - x) / 0.014);
-      const lip = Math.exp(-(((y - 0.111) / 0.007) ** 2)) * front * smooth((0.032 - x) / 0.014);
-      skinColor.setRGB(1 - eyebrow * 0.68, 1 - eyebrow * 0.73 - lip * 0.16, 1 - eyebrow * 0.72 - lip * 0.10);
+      const lip = Math.exp(-(((y - 0.111) / 0.006) ** 2)) * front * smooth((0.030 - x) / 0.012);
+      const cheek = Math.exp(-(((x - 0.055) / 0.023) ** 2 + ((y - 0.142) / 0.021) ** 2)) * front;
+      const eyeSocket = Math.exp(-(((x - 0.033) / 0.025) ** 2 + ((y - 0.157) / 0.010) ** 2)) * front;
+      const jawShadow = smooth((0.093 - y) / 0.075) * smooth((z + 0.03) / 0.11);
+      skinColor.setRGB(
+        1 - eyebrow * 0.68 - eyeSocket * 0.075 - jawShadow * 0.12,
+        1 - eyebrow * 0.73 - lip * 0.19 - cheek * 0.09 - eyeSocket * 0.11 - jawShadow * 0.15,
+        1 - eyebrow * 0.72 - lip * 0.13 - cheek * 0.08 - eyeSocket * 0.085 - jawShadow * 0.13,
+      );
       colors.push(skinColor.r, skinColor.g, skinColor.b);
     }
     face.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const faceMaterial = skin.clone();
     faceMaterial.vertexColors = true;
     mesh(group, face, faceMaterial);
-    mesh(group, headGeometry(profile.hair), hair);
+    const hairstyle = headGeometry(profile.hair);
+    const hairPosition = hairstyle.getAttribute('position');
+    const shades = [];
+    for (let i = 0; i < hairPosition.count; i++) {
+      const x = hairPosition.getX(i);
+      const y = hairPosition.getY(i);
+      const z = hairPosition.getZ(i);
+      const grain = Math.sin(x * 290 + z * 140 + y * 97) * Math.sin(z * 170 - y * 110);
+      const light = 0.83 + 0.11 * grain + 0.10 * smooth((y - 0.18) / 0.09);
+      shades.push(light, light, light);
+    }
+    hairstyle.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+    hair.vertexColors = true;
+    mesh(group, hairstyle, hair);
 
     const sclera = new THREE.MeshStandardMaterial({ color: '#dcd7cd', roughness: 0.38 });
     for (const [x, y, z, rx, ry, rz] of profile.eyes) {
@@ -142,6 +161,8 @@ const Athlete = (() => {
     const skinning = skin.clone();
     skinning.skinning = true;
     const jersey = standard(uniform.jersey, 0.88, fabric);
+    jersey.bumpMap = fabric;
+    jersey.bumpScale = 0.0014;
     const accent = standard(uniform.accent, 0.79, fabric);
     const seam = standard(uniform.panel, 0.85, fabric);
     const shorts = standard(uniform.shorts, 0.89, fabric);
@@ -149,7 +170,7 @@ const Athlete = (() => {
     const sole = standard('#e4e7e5', 0.71, null);
     const tread = standard('#566064', 0.9, null);
     const shoe = standard(uniform.shoe, 0.61, fabric);
-    const hair = standard(uniform.hair, 0.79, null);
+    const hair = standard(uniform.hair, profile === ATHLETE_HEADS.player ? 0.66 : 0.83, null);
     const dark = standard('#211816', 0.42, null);
     const root = new THREE.Group();
     root.rotation.y = facing;
@@ -165,16 +186,21 @@ const Athlete = (() => {
     ], 24, 0.018), shorts);
 
     const shirt = mesh(torso, contour([
-      [0.027, 0.171, 0.111, 0.007], [0.067, 0.160, 0.106, 0.006],
-      [0.13, 0.152, 0.095, 0.002], [0.21, 0.165, 0.101, 0.001],
-      [0.30, 0.187, 0.117, -0.005], [0.37, 0.210, 0.121, -0.004],
-      [0.425, 0.208, 0.100, 0.004], [0.463, 0.145, 0.082, 0.004],
-      [0.488, 0.070, 0.062, 0.006], [0.491, 0.057, 0.055, 0.006],
-    ], 32, 0.022), [jersey, seam]);
+      [0.010, 0.180, 0.123, 0.009], [0.029, 0.178, 0.121, 0.009], [0.061, 0.167, 0.109, 0.008],
+      [0.13, 0.155, 0.095, 0.004], [0.21, 0.172, 0.103, 0.001],
+      [0.30, 0.190, 0.115, -0.004], [0.37, 0.208, 0.118, -0.006],
+      [0.423, 0.204, 0.101, 0.003], [0.459, 0.151, 0.081, 0.005],
+      [0.483, 0.073, 0.064, 0.008], [0.491, 0.057, 0.055, 0.008],
+    ], 32, 0.033, (x, y, z) => {
+      // Give the jersey volume at the shoulder blades, rib cage and chest.
+      const back = Math.exp(-(((Math.abs(x) - 0.103) / 0.056) ** 2 + ((y - 0.349) / 0.073) ** 2));
+      const chest = Math.exp(-(((Math.abs(x) - 0.082) / 0.068) ** 2 + ((y - 0.368) / 0.073) ** 2));
+      return 0.015 * back * smooth(z / 0.095) - 0.013 * chest * smooth(-z / 0.095);
+    }), [jersey, seam]);
     const geometry = shirt.geometry;
-    for (let row = 0; row < 9; row++) {
+    for (let row = 0; row < geometry.index.count / (32 * 6); row++) {
       for (let segment = 0; segment < 32; segment++) {
-        const sidePanel = (segment >= 6 && segment <= 9) || (segment >= 22 && segment <= 25);
+        const sidePanel = row === 0 || (segment >= 6 && segment <= 9) || (segment >= 22 && segment <= 25);
         geometry.addGroup((row * 32 + segment) * 6, 6, sidePanel ? 1 : 0);
       }
     }
@@ -297,10 +323,16 @@ const Athlete = (() => {
         const lace = ellipsoid(foot, sole, 0, 0.016 - i * 0.007, -0.075 - i * 0.017, 0.024, 0.003, 0.004);
         lace.rotation.y = 0.13 * side;
       }
-      return { ...leg, foot, hipX };
+      return {
+        ...leg, foot, hipX, side,
+        anchor: new THREE.Vector2(), liftOff: new THREE.Vector2(),
+        target: new THREE.Vector2(), position: new THREE.Vector2(),
+        stepTime: 0, stepDuration: 0,
+      };
     }
     const legs = [buildLeg(-1), buildLeg(1)];
-    return { root, pelvis, torso, head, left, right, racket, frame, legs, facing, phase: 0, moveX: 0, moveZ: 0 };
+    return { root, pelvis, torso, head, left, right, racket, frame, legs, facing, moveX: 0, moveZ: 0 };
+
   }
 
   const axis = new THREE.Vector3(1, 0, 0);
@@ -312,8 +344,8 @@ const Athlete = (() => {
   const footLocal = new THREE.Quaternion();
   const euler = new THREE.Euler();
 
-  function poseLeg(leg, x, y, z, pelvisY, toeOut, pitch) {
-    direction.set(x - leg.hipX, y - pelvisY + 0.035, z);
+  function poseLeg(leg, x, y, z, pelvis, toeOut, pitch) {
+    direction.set(x - leg.hipX - pelvis.x, y - pelvis.y + 0.035, z - pelvis.z);
     const actualDistance = direction.length();
     const distance = clamp(actualDistance, 0.18, thighLength + shinLength - 0.001);
     direction.divideScalar(actualDistance || 1);
@@ -349,6 +381,16 @@ const Athlete = (() => {
       [0.52, [-0.24, 0.05, 1.21, 0.57, 0.42, -1.65, -0.93, 0.52]],
       [0.73, [-0.21, 0.37, 1.17, -0.10, 0.51, -1.95, 0.29, 0.42]],
     ],
+    OVERHEAD_DROP: [
+      [0.31, [0.05, -0.47, 2.01, 0.33, 1.05, -2.48, -0.18, 1.40]],
+      [0.52, [-0.09, 0.05, 2.50, 0.25, 0.34, -2.33, -0.26, 0.76]],
+      [0.75, [-0.21, 0.26, 1.52, 0.02, 0.52, -2.29, 0.19, 0.43]],
+    ],
+    BACKHAND: [
+      [0.31, [-0.21, 0.44, 0.89, -0.59, 1.12, -1.87, 0.82, 0.82]],
+      [0.52, [-0.27, 0.21, 1.09, -0.66, 0.54, -1.87, 0.43, 0.51]],
+      [0.74, [-0.20, -0.14, 1.40, -0.38, 0.60, -2.07, -0.27, 0.46]],
+    ],
     DROP: [
       [0.33, [-0.24, -0.19, 0.84, 0.48, 0.92, -1.89, -0.53, 0.88]],
       [0.56, [-0.43, 0.04, 0.52, 0.31, 0.29, -1.26, -0.46, 0.51]],
@@ -372,7 +414,7 @@ const Athlete = (() => {
     for (const [endTime, end] of [...keys, [1, base]]) {
       if (progress <= endTime) {
         const t = smooth((progress - startTime) / (endTime - startTime));
-        return start.map((value, index) => mix(value, end[index], t));
+        return start.map((value, i) => mix(value, end[i], t));
       }
       startTime = endTime;
       start = end;
@@ -380,63 +422,154 @@ const Athlete = (() => {
     return base;
   }
 
+  function resetFeet(rig, x, z) {
+    rig.legs.forEach((leg) => {
+      leg.anchor.set(x + leg.side * 0.192, z - leg.side * 0.082);
+      leg.position.copy(leg.anchor);
+      leg.stepDuration = 0;
+    });
+  }
+
+  function updateFeet(rig, entity, dt, speed, lunge, reachX, reachZ, flight, overhead) {
+    const facing = Math.cos(rig.facing);
+    const x = entity.x * facing;
+    const z = entity.z * facing;
+    const reset = !rig.footRoot || Math.hypot(x - rig.footRoot.x, z - rig.footRoot.y) > 0.75;
+    if (!rig.footRoot) rig.footRoot = new THREE.Vector2();
+    rig.footRoot.set(x, z);
+    if (reset || (entity.grounded && !rig.wasGrounded)) resetFeet(rig, x, z);
+    rig.wasGrounded = entity.grounded;
+
+    if (!entity.grounded) {
+      for (const leg of rig.legs) {
+        leg.stepDuration = 0;
+        const leading = leg.side < 0 ? 1 : -1;
+        const scissors = overhead ? smooth((0.9 - entity.vy) / 3.4) * leading : 0;
+        poseLeg(leg, leg.side * (0.176 + flight * 0.04),
+          ankleHeight + flight * (0.14 + 0.08 * leading + 0.04 * scissors),
+          -leg.side * 0.085 + flight * (0.13 + scissors * 0.21), rig.pelvis.position,
+          -leg.side * 0.13, -0.22 * flight);
+      }
+      return;
+    }
+
+    let swinging = rig.legs.find((leg) => leg.stepDuration > 0);
+    let next = null;
+    let largestLag = 0;
+    const stanceWidth = mix(0.190, 0.160, smooth(speed / 4));
+    const stepThreshold = 0.105 + Math.min(speed, 5.6) * 0.038;
+    const leadFactor = Math.min(0.16, 0.31 / Math.max(0.3, speed));
+    for (const leg of rig.legs) {
+      const racketFoot = leg.side > 0 ? 1 : 0;
+      const lateral = reachX * lunge * (racketFoot ? 0.30 : -0.06);
+      const forward = reachZ * lunge * (racketFoot ? 0.33 : -0.08);
+      const neutralX = x + leg.side * stanceWidth + lateral;
+      const neutralZ = z - leg.side * 0.092 + forward;
+      const lag = Math.hypot(leg.anchor.x - neutralX, leg.anchor.y - neutralZ);
+      leg.target.set(neutralX + rig.moveX * leadFactor, neutralZ + rig.moveZ * leadFactor);
+      if (lag > largestLag) {
+        largestLag = lag;
+        next = leg;
+      }
+    }
+    if (!swinging && next && largestLag > stepThreshold) {
+      swinging = next;
+      swinging.liftOff.copy(swinging.anchor);
+      swinging.stepTime = 0;
+      swinging.stepDuration = mix(0.225, 0.128, smooth(speed / 5.6)) - lunge * 0.026;
+    }
+
+    for (const leg of rig.legs) {
+      let lift = 0;
+      let pitch = 0;
+      if (leg === swinging) {
+        leg.stepTime += dt;
+        const progress = clamp(leg.stepTime / leg.stepDuration, 0, 1);
+        leg.position.copy(leg.liftOff).lerp(leg.target, smooth(progress));
+        lift = Math.sin(progress * Math.PI) * (0.063 + Math.min(speed, 5.6) * 0.014);
+        pitch = 0.25 * Math.sin(progress * Math.PI * 2) * smooth(speed / 1.5 + lunge);
+        if (progress === 1) {
+          leg.anchor.copy(leg.position);
+          leg.stepDuration = 0;
+        }
+      } else {
+        leg.position.copy(leg.anchor);
+      }
+
+      const footX = leg.position.x - x;
+      const footZ = leg.position.y - z;
+      // Recover on the floor when a sudden direction change exhausts leg reach.
+      const pelvis = rig.pelvis.position;
+      const hipX = leg.hipX + pelvis.x;
+      const dx = footX - hipX;
+      const dz = footZ - pelvis.z;
+      const vertical = pelvis.y - 0.035 - ankleHeight - lift;
+      const maxTravel = Math.sqrt(Math.max(0.025, (thighLength + shinLength - 0.012) ** 2 - vertical ** 2));
+      const reach = Math.min(1, maxTravel / Math.max(0.001, Math.hypot(dx, dz)));
+      const plantedX = hipX + dx * reach;
+      const plantedZ = pelvis.z + dz * reach;
+      if (reach < 1 && leg.stepDuration === 0) leg.anchor.set(x + plantedX, z + plantedZ);
+      poseLeg(leg, plantedX, ankleHeight + lift, plantedZ,
+        rig.pelvis.position, -leg.side * 0.13 + clamp(rig.moveX * 0.045, -0.21, 0.21), pitch);
+    }
+  }
+
   function update(rig, entity, shuttle, dt) {
     entity.animTime += dt;
-    entity.landSquash = Math.max(0, entity.landSquash - dt * 2.3);
+    entity.landSquash = Math.max(0, entity.landSquash - dt * 1.65);
     entity.swingTimer = Math.max(0, entity.swingTimer - dt);
-    const t = entity.animTime;
     const facing = Math.cos(rig.facing);
-    const damp = 1 - Math.exp(-dt * 13);
+    const damp = 1 - Math.exp(-dt * 14);
     rig.moveX = mix(rig.moveX, entity.vx * facing, damp);
     rig.moveZ = mix(rig.moveZ, entity.vz * facing, damp);
     const speed = Math.hypot(rig.moveX, rig.moveZ);
-    const moving = smooth(speed / 1.5);
-    const stride = mix(0.55, 0.99, Math.min(1, speed / 5.6));
-    if (entity.grounded) rig.phase = (rig.phase + dt * speed / stride) % 1;
-    const sway = Math.sin(rig.phase * Math.PI * 2) * moving;
-    const sideLean = clamp(-rig.moveX * 0.038, -0.24, 0.24);
-    const ready = [-0.23 - moving * 0.06, sway * 0.18, 0.74 + sway * 0.14, 0.24, 1.29, -2.23, -0.30, 0.72 - sway * 0.27];
+    const moving = smooth(speed / 2.5);
+    const prepare = entity.jumpWindup > 0 ? smooth(1 - entity.jumpWindup / 0.105) : 0;
+    const sideLean = clamp(-rig.moveX * 0.049, -0.25, 0.25);
+    const stepping = rig.legs.find((leg) => leg.stepDuration > 0);
+    const counter = stepping ? stepping.side * Math.sin(Math.PI * stepping.stepTime / stepping.stepDuration) * moving : 0;
+    const ready = [
+      -0.19 - moving * 0.12 + clamp(rig.moveZ * 0.016, -0.07, 0.07),
+      counter * 0.15, 0.83 + counter * 0.13, 0.25, 1.26, -2.33, -0.23, 0.70 - counter * 0.22,
+    ];
     const progress = 1 - entity.swingTimer / entity.swingDuration;
     const swing = swings[entity.swingType] || swings.CLEAR;
+    const active = entity.swingTimer > 0;
+    const windUp = active ? smooth((progress - (entity.swingStart ?? 0)) / 0.15) : 0;
+    const desired = active ? blendSwing(ready, swing, progress) : ready;
     const [lean, turn, shoulder, spread, elbow, wrist, roll, offArm] =
-      entity.swingTimer > 0 ? blendSwing(ready, swing, progress) : ready;
-    const contact = entity.swingTimer > 0 ? Math.sin(progress * Math.PI) ** 2 : 0;
+      desired.map((value, i) => mix(ready[i], value, windUp));
+    const contact = active ? Math.sin(progress * Math.PI) ** 2 * windUp : 0;
     const low = entity.swingType === 'DROP' || entity.swingType === 'LIFT';
-    const overhead = entity.swingType === 'SMASH' || entity.swingType === 'CLEAR';
-    const lunge = low ? contact : contact * 0.25;
-    const flight = entity.grounded ? 0 : smooth(entity.y / 0.37);
-
+    const overhead = ['SMASH', 'CLEAR', 'OVERHEAD_DROP'].includes(entity.swingType);
+    const lunge = entity.grounded ? contact * (low ? 1 : 0.24) : 0;
+    const reachX = clamp(entity.strokeReachX ?? 0, -0.75, 0.75);
+    const reachZ = clamp(entity.strokeReachZ ?? -0.55, -0.83, -0.18);
+    const flight = entity.grounded ? 0 : smooth(entity.y / 0.46);
+    const pelvisY = 0.849 + 0.005 * Math.sin(entity.animTime * 3.5)
+      - moving * 0.044 - prepare * 0.105 - entity.landSquash * 0.56 - 0.139 * lunge + 0.035 * flight;
     rig.root.position.set(entity.x, entity.y, entity.z);
-    const pelvisY = 0.855 + 0.008 * Math.sin(t * 3.3) + Math.abs(sway) * 0.016
-      - entity.landSquash * 0.42 - 0.11 * lunge + flight * 0.031;
-    rig.pelvis.position.set(0, pelvisY, 0);
+    rig.pelvis.position.set(counter * 0.035 + lunge * reachX * 0.19, pelvisY, lunge * reachZ * 0.17);
+
     const aimX = clamp((shuttle.x - entity.x) * facing, -1.35, 1.35);
     const aimZ = Math.max(0.45, (entity.z - shuttle.z) * facing);
     const gaze = clamp(-Math.atan2(aimX, aimZ), -0.58, 0.58);
-    rig.torso.rotation.set(lean + flight * (entity.vy > 0 ? 0.16 : -0.04), turn + gaze * 0.25, sideLean);
-    rig.head.rotation.set(clamp((shuttle.y - entity.y - 1.58) * 0.28 - lean * 0.54, -0.38, 0.48), gaze * 0.68 - turn * 0.35, -sideLean * 0.55);
-    rig.right.upper.rotation.set(shoulder, contact * (entity.swingAim || 0) * -0.34, spread);
-    rig.right.hinge.rotation.x = elbow;
-    rig.left.upper.rotation.set(offArm + flight * 0.33, 0.14, -0.31 - lunge * 0.45);
-    rig.left.hinge.rotation.x = 1.04 + 0.21 * (1 - contact);
-    rig.racket.rotation.set(wrist, 0.20 + contact * (entity.swingAim || 0) * 0.39, roll);
+    const strokeHeight = clamp((entity.strokeReachY ?? 1.55) - (overhead ? 2.04 : 1.04), -0.58, 0.72);
+    const wristFlex = Math.sin(wrist + Math.PI / 2) * 0.44;
 
-    rig.legs.forEach((leg, index) => {
-      const side = index * 2 - 1;
-      const step = (rig.phase + index * 0.5) % 1;
-      const planted = step < 0.61;
-      const stepT = planted ? step / 0.61 : (step - 0.61) / 0.39;
-      const offset = planted ? 0.5 - stepT : smooth(stepT) - 0.5;
-      const footTravel = stride * 0.61 * offset * moving;
-      const dx = rig.moveX / Math.max(0.4, speed) * footTravel;
-      const dz = rig.moveZ / Math.max(0.4, speed) * footTravel;
-      const lift = planted ? 0 : Math.sin(stepT * Math.PI) * 0.15 * moving;
-      const x = side * (0.196 - moving * 0.043) + dx + side * lunge * 0.07;
-      const z = -side * 0.10 + dz - (side > 0 ? lunge * 0.28 : -lunge * 0.12);
-      const airBend = flight * (side > 0 && overhead ? 0.27 : 0.18);
-      poseLeg(leg, x, ankleHeight + lift + airBend, z + airBend * 0.67, pelvisY,
-        -side * 0.15 + rig.moveX * 0.023, lift * 1.3 - flight * 0.29);
-    });
+    rig.torso.rotation.set(lean - prepare * 0.23 + flight * (entity.vy > 0 ? 0.13 : -0.04),
+      turn + gaze * 0.19, sideLean - contact * reachX * 0.11);
+    rig.head.rotation.set(clamp((shuttle.y - entity.y - 1.58) * 0.28 - lean * 0.54, -0.37, 0.47),
+      gaze * 0.68 - turn * 0.36, -sideLean * 0.64);
+    rig.right.upper.rotation.set(shoulder + contact * strokeHeight * 0.34,
+      -contact * reachX * 0.44, spread + contact * reachX * 0.30);
+    rig.right.hinge.rotation.x = elbow;
+    rig.right.hand.rotation.set(wristFlex, contact * roll * 0.24, 0);
+    rig.left.upper.rotation.set(offArm - prepare * 0.24 + flight * 0.26, 0.14, -0.34 - lunge * 0.40);
+    rig.left.hinge.rotation.x = 1.03 + 0.20 * (1 - contact);
+    rig.racket.rotation.set(wrist - wristFlex, 0.20 + contact * (entity.swingAim || 0) * 0.34, roll);
+
+    updateFeet(rig, entity, dt, speed, lunge, reachX, reachZ, flight, overhead);
   }
 
   return { create, update };

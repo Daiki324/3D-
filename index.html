@@ -1,318 +1,244 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AERO-SHUTTLE 3D — TPS Gesture Badminton</title>
+  <title>エアロシャトル 3D｜バドミントン</title>
   <link rel="stylesheet" href="./utilities.css">
   <script src="./vendor/three.min.js"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    html, body {
+    body {
       margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
       overflow: hidden;
-      background-color: #07090d;
-      font-family: system-ui, sans-serif;
+      background: #07090d;
       color: #f8fafc;
-      touch-action: none;
+      font-family: system-ui, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      user-select: none;
     }
 
     #game-container {
       position: relative;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
+      touch-action: none;
     }
 
-    canvas#three-canvas {
+    #three-canvas, #draw-canvas {
+      position: absolute;
+      inset: 0;
       display: block;
       width: 100%;
       height: 100%;
     }
 
-    /* Translucent Glass Panels */
+    #three-canvas { cursor: crosshair; outline: none; }
+    #draw-canvas { pointer-events: none; }
+
     .glass-dark {
-      background: rgba(10, 14, 22, 0.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(10, 14, 22, 0.87);
       border: 1px solid rgba(255, 255, 255, 0.14);
     }
 
-    /* Floating Virtual Joystick (spawns where left thumb touches) */
-    #joystick-touch-area {
+    #game-hud {
+      position: absolute;
+      z-index: 10;
+      top: max(8px, env(safe-area-inset-top));
+      left: max(8px, env(safe-area-inset-left));
+      right: max(8px, env(safe-area-inset-right));
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .scoreboard {
+      display: flex;
+      align-items: center;
+      gap: clamp(0.45rem, 1.4vw, 1rem);
+      padding: 5px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .scoreboard div { display: grid; justify-items: center; white-space: nowrap; }
+    .scoreboard strong { font-size: 1.05rem; line-height: 1.1; }
+    .hud-message { min-width: 0; text-align: center; }
+    #status-text, #last-shot { margin: 0; line-height: 1.5; }
+    #status-text { color: #e2e8f0; font-size: 0.82rem; }
+    #last-shot { font-size: 0.78rem; font-weight: 700; }
+    #last-shot-detail { color: #cbd5e1; font-weight: 500; margin-left: 0.4em; }
+    .hud-actions { display: flex; gap: 5px; pointer-events: auto; }
+    .game-button {
+      padding: 6px 9px;
+      min-height: 38px;
+      color: #e2e8f0;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .game-button:hover, .game-button:focus-visible { border-color: #7dd3fc; color: #fff; }
+    .game-button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+
+    #joystick-base, #jump-btn-right {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      z-index: 11;
       touch-action: none;
-      position: fixed;
-      top: 64px;
-      left: 0;
-      width: 50vw;
-      height: calc(100vh - 64px);
-      z-index: 15;
+      border-radius: 50%;
     }
 
     #joystick-base {
-      position: fixed;
-      pointer-events: none;
-      width: 124px;
-      height: 124px;
-      margin-left: -62px;
-      margin-top: -62px;
-      border-radius: 9999px;
-      background: radial-gradient(circle, rgba(20, 28, 40, 0.48) 0%, rgba(10, 14, 22, 0.82) 100%);
-      border: 2px solid rgba(56, 189, 248, 0.48);
-      box-shadow: 0 0 28px rgba(0, 0, 0, 0.65), inset 0 0 20px rgba(56, 189, 248, 0.14);
-      opacity: 0;
-      transform: scale(0.85);
-      transition: opacity 0.16s ease, transform 0.16s ease;
-      z-index: 18;
-    }
-
-    #joystick-base.visible {
-      opacity: 1;
-      transform: scale(1);
+      display: none;
+      left: max(12px, env(safe-area-inset-left));
+      width: clamp(72px, 13vw, 100px);
+      aspect-ratio: 1;
+      border: 1px solid rgba(125, 211, 252, 0.64);
+      background: rgba(10, 14, 22, 0.56);
     }
 
     #joystick-knob {
       position: absolute;
-      left: 50%;
       top: 50%;
-      width: 50px;
-      height: 50px;
+      left: 50%;
+      width: 56%;
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
       transform: translate(-50%, -50%);
-      border-radius: 9999px;
-      background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7);
-      border: 2px solid rgba(255, 255, 255, 0.78);
-      box-shadow: 0 4px 18px rgba(2, 132, 199, 0.7);
+      background: #1b4c6c;
+      border: 1px solid #7dd3fc;
+      color: #fff;
+      font-size: 0.74rem;
+      font-weight: 700;
       pointer-events: none;
     }
 
-    /* Jump Button (Single button on the right near Draw Pad) */
-    .jump-btn {
-      touch-action: none;
-      background: linear-gradient(145deg, rgba(245, 158, 11, 0.28), rgba(180, 83, 9, 0.42));
-      border: 2px solid rgba(251, 191, 36, 0.65);
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(251, 191, 36, 0.18);
-      transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+    #jump-btn-right {
+      right: max(12px, env(safe-area-inset-right));
+      width: 60px;
+      aspect-ratio: 1;
+      background: rgba(85, 55, 13, 0.85);
+      border: 1px solid #e9b952;
+      color: #fef3c7;
+      font-size: 0.77rem;
+      font-weight: 700;
     }
 
-    .jump-btn:active, .jump-btn.active {
-      transform: scale(0.91);
-      background: linear-gradient(145deg, rgba(251, 191, 36, 0.55), rgba(217, 119, 6, 0.7));
-      box-shadow: 0 0 22px rgba(251, 191, 36, 0.65);
+    #jump-btn-right:active { background: #8c5f16; transform: scale(0.94); }
+
+    #tutorial {
+      position: absolute;
+      z-index: 12;
+      left: 50%;
+      top: max(62px, calc(env(safe-area-inset-top) + 54px));
+      transform: translateX(-50%);
+      width: min(365px, calc(100vw - 24px));
+      padding: 8px 12px;
+      border-radius: 12px;
+      pointer-events: none;
     }
 
-    /* Right Draw Pad */
-    #draw-pad-wrapper {
-      touch-action: none;
-      background: rgba(8, 12, 20, 0.34);
-      border: 1.5px dashed rgba(16, 185, 129, 0.35);
-      box-shadow: inset 0 0 32px rgba(16, 185, 129, 0.06);
-      backdrop-filter: blur(2px);
-      -webkit-backdrop-filter: blur(2px);
+    #tutorial[hidden], #last-shot[hidden] { display: none; }
+    #game-container:has(#tutorial:not([hidden])) #status-text { visibility: hidden; }
+    #tutorial > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #tutorial-title { font-size: 0.85rem; color: #bae6fd; font-weight: 750; }
+    #tutorial-copy { margin-top: 3px; font-size: 0.82rem; line-height: 1.45; }
+    #tutorial-skip { min-height: 32px; pointer-events: auto; }
+
+    #guide-modal {
+      max-width: min(610px, calc(100% - 20px));
+      max-height: min(90dvh, 720px);
+      margin: auto;
+      padding: 16px;
+      border-radius: 16px;
+      color: #f8fafc;
     }
 
-    #draw-canvas {
-      touch-action: none;
-      display: block;
-      width: 100%;
-      height: 100%;
-      cursor: crosshair;
-    }
+    #guide-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
+    .guide-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .touch-only { display: none; }
 
-    @media (orientation: landscape) and (max-height: 520px) {
-      #draw-pad-wrapper { max-width: min(32vw, 265px); }
-      #jump-btn-right { width: 3.35rem; height: 3.35rem; }
+    @media (any-pointer: coarse) {
+      #joystick-base { display: block; }
+      .touch-only { display: inline; }
+      .keyboard-only { display: none; }
     }
-
-    .keyboard-move-label { display: none; }
-    @media (pointer: fine) {
-      .keyboard-move-label { display: inline; }
-      .touch-move-label { display: none; }
-    }
-
-    /* Floating Shot Badge Animation */
-    @keyframes badgePop {
-      0% { opacity: 0; transform: translateY(16px) scale(0.8); }
-      18% { opacity: 1; transform: translateY(-6px) scale(1.06); }
-      80% { opacity: 1; transform: translateY(-14px) scale(1); }
-      100% { opacity: 0; transform: translateY(-32px) scale(0.94); }
-    }
-
-    .shot-badge-anim {
-      animation: badgePop 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
-    @keyframes pulseRing {
-      0%, 100% { opacity: 0.45; transform: scale(1); }
-      50% { opacity: 1; transform: scale(1.06); }
-    }
-
-    .ready-pulse {
-      animation: pulseRing 0.8s ease-in-out infinite;
-    }
-
-    /* Landscape subtle prompt on very narrow portrait screens */
-    #rotate-hint {
-      display: none;
-    }
-    @media (orientation: portrait) and (max-width: 600px) {
-      #rotate-hint {
-        display: flex;
-      }
+    @media (max-width: 620px) {
+      #game-hud { grid-template-columns: 1fr auto; align-items: start; gap: 3px 6px; }
+      .scoreboard { width: fit-content; }
+      .hud-message { grid-row: 2; grid-column: 1 / -1; }
+      .game-button { padding-inline: 6px; }
+      #tutorial { top: max(75px, calc(env(safe-area-inset-top) + 67px)); }
     }
   </style>
 </head>
 <body>
-  <div id="game-container">
-    <!-- Three.js Canvas -->
-    <canvas id="three-canvas"></canvas>
+  <main id="game-container" aria-label="バドミントンの試合">
+    <canvas id="three-canvas" tabindex="-1" aria-label="コート。ドラッグでショット"></canvas>
+    <canvas id="draw-canvas" aria-hidden="true"></canvas>
 
-    <!-- Top HUD -->
-    <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-start justify-between p-2.5 sm:p-4 gap-2">
-      <!-- Scoreboard -->
-      <div class="glass-dark pointer-events-auto flex items-center gap-3 sm:gap-5 px-3.5 sm:px-5 py-2 rounded-2xl shadow-2xl">
-        <div class="flex flex-col items-center">
-          <span class="text-[10px] sm:text-xs font-bold tracking-widest text-sky-400 uppercase">YOU</span>
-          <span id="score-player" class="text-xl sm:text-2xl font-black leading-none text-white">0</span>
-        </div>
-        <div class="flex flex-col items-center px-2 border-x border-white/10">
-          <span class="text-[9px] sm:text-[10px] font-semibold tracking-wider text-slate-400 uppercase">RALLY</span>
-          <span id="rally-count" class="text-sm sm:text-base font-bold text-emerald-400 leading-tight">0</span>
-        </div>
-        <div class="flex flex-col items-center">
-          <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-400 uppercase">CPU</span>
-          <span id="score-cpu" class="text-xl sm:text-2xl font-black leading-none text-white">0</span>
-        </div>
+    <header id="game-hud">
+      <div class="scoreboard glass-dark" aria-label="得点">
+        <div><span class="text-sky-300">自分</span><strong id="score-player">0</strong></div>
+        <div><span class="text-slate-300">ラリー</span><strong id="rally-count" class="text-emerald-300">0</strong></div>
+        <div><span class="text-rose-300">相手</span><strong id="score-cpu">0</strong></div>
       </div>
-
-      <!-- Status / Ready Pill -->
-      <div id="status-pill" class="glass-dark hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide text-slate-200">
-        <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span id="status-text">Swipe on the right pad to serve!</span>
+      <div class="hud-message">
+        <p id="status-text" role="status">画面を下から上へなぞってサーブ</p>
+        <p id="last-shot" hidden><span id="last-shot-name"></span><span id="last-shot-detail"></span></p>
       </div>
-
-      <!-- Action Buttons -->
-      <div class="pointer-events-auto flex items-center gap-2">
-        <button id="btn-guide" class="glass-dark px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-sky-300 hover:bg-sky-500/20 active:scale-95 transition">
-          9 SHOTS
-        </button>
-        <button id="btn-serve" class="glass-dark px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-emerald-400 hover:bg-emerald-500/20 active:scale-95 transition">
-          SERVE
-        </button>
-        <button id="btn-reset" class="glass-dark px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:bg-white/10 active:scale-95 transition">
-          RESET
-        </button>
-      </div>
+      <nav class="hud-actions" aria-label="試合操作">
+        <button id="btn-guide" type="button" class="game-button glass-dark">遊び方</button>
+        <button id="btn-serve" type="button" class="game-button glass-dark">サーブ</button>
+        <button id="btn-reset" type="button" class="game-button glass-dark">やり直す</button>
+      </nav>
     </header>
 
-    <!-- Floating Shot Recognition Badge -->
-    <div id="shot-badge-container" class="pointer-events-none fixed top-[20%] left-1/2 z-30 -translate-x-1/2 flex flex-col items-center"></div>
+    <div id="joystick-base" aria-label="移動スティック">
+      <span id="joystick-knob" aria-hidden="true">移動</span>
+    </div>
+    <button id="jump-btn-right" type="button">ジャンプ</button>
 
-    <!-- Left Half Floating Joystick Touch Zone -->
-    <div id="joystick-touch-area">
-      <div class="pointer-events-none fixed bottom-5 left-5 flex items-center gap-2 px-3 py-1.5 rounded-full glass-dark text-[10px] font-bold tracking-widest text-sky-300/75 uppercase">
-        <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
-        <span class="touch-move-label">Touch anywhere left to move</span>
-        <span class="keyboard-move-label">WASD / arrows to move · Space to jump</span>
+    <section id="tutorial" class="glass-dark" aria-label="チュートリアル" hidden>
+      <div>
+        <strong id="tutorial-title"></strong>
+        <button id="tutorial-skip" type="button" class="game-button glass-dark">スキップ</button>
       </div>
-    </div>
-    <div id="joystick-base">
-      <div id="joystick-knob"></div>
-    </div>
+      <p id="tutorial-copy" aria-live="polite"></p>
+    </section>
 
-    <!-- Bottom Right: Single Thumb-Ready Jump Button + Large Translucent Gesture Draw Pad -->
-    <div class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-20 flex items-end gap-3 sm:gap-4 pointer-events-none">
-      <!-- Right Jump Button (ONLY Jump button) -->
-      <button id="jump-btn-right" class="jump-btn pointer-events-auto w-16 h-16 sm:w-18 sm:h-18 rounded-full flex flex-col items-center justify-center text-amber-200 mb-1">
-        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 19V5M5 12l7-7 7 7"/>
-        </svg>
-        <span class="text-[9px] font-black tracking-wider leading-none mt-0.5">JUMP</span>
-      </button>
-
-      <!-- Gesture Draw Pad -->
-      <div id="draw-pad-wrapper" class="pointer-events-auto relative w-[43vw] max-w-[330px] h-[44vh] max-h-[270px] min-w-[165px] min-h-[155px] rounded-3xl overflow-hidden">
-        <!-- Non-intrusive Hint Overlay -->
-        <div id="draw-hint" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3 text-center transition-opacity duration-300">
-          <span class="text-[10px] sm:text-xs font-extrabold tracking-widest text-emerald-300/85 uppercase mb-2">DRAW STROKE TO HIT</span>
-          <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] sm:text-[11px] text-slate-300/80 font-medium">
-            <div class="flex items-center gap-1.5"><span class="text-amber-400 font-bold">⚡</span><span>Jump+↑ J.Smash</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-rose-400 font-bold">↑</span><span>Fast = Smash</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-sky-400 font-bold">⌒</span><span>Curve = Clear/Lob</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-yellow-300 font-bold">→</span><span>Flat = Drive</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-violet-300 font-bold">⤹</span><span>Slow curve = Cut</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-emerald-400 font-bold">·</span><span>Short ↑ = Hairpin</span></div>
-          </div>
-        </div>
-        <!-- Glowing Trail Canvas -->
-        <canvas id="draw-canvas"></canvas>
+    <dialog id="guide-modal" class="glass-dark" aria-labelledby="guide-title">
+      <h2 id="guide-title" class="text-lg font-bold">遊び方</h2>
+      <p class="mt-1 text-sm text-slate-300">
+        <span class="keyboard-only">矢印キーまたはＷ・Ａ・Ｓ・Ｄキーで移動し、スペースキーでジャンプします。</span>
+        <span class="touch-only">左下の「移動」をドラッグし、右下の「ジャンプ」を押して跳びます。</span>
+        コートの好きな場所をなぞって指やボタンを離すと打てます。
+        線の終点を左右にずらすとコースを狙えます。
+      </p>
+      <p class="mt-2 text-sm text-slate-300">黄色い印は落下地点です。足元の輪が緑になったら返球できます。</p>
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
+        <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く、速く、まっすぐ上へ。</dd></div>
+        <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、長く速く上へ。</dd></div>
+        <div><dt class="font-bold text-orange-300">ハーフスマッシュ</dt><dd>中くらいの速さで、まっすぐ長く上へ。</dd></div>
+        <div><dt class="font-bold text-yellow-300">ドライブ</dt><dd>狙いたい方へ、横に素早く。</dd></div>
+        <div><dt class="font-bold text-sky-300">ハイクリア</dt><dd>長い弧を描き、始点のほぼ真上で止める。</dd></div>
+        <div><dt class="font-bold text-cyan-300">ロブ</dt><dd>斜め上へ、大きく、または速く弧を描く。</dd></div>
+        <div><dt class="font-bold text-violet-300">カット</dt><dd>斜め上へ、短くゆっくり弧を描く。</dd></div>
+        <div><dt class="font-bold text-teal-300">ドロップ</dt><dd>中くらいの長さを、ゆっくり上へ。</dd></div>
+        <div><dt class="font-bold text-emerald-300">ヘアピン</dt><dd>ネット際でごく短く、ゆっくり上へ。</dd></div>
+      </dl>
+      <div class="guide-actions">
+        <button id="btn-tutorial" type="button" class="game-button glass-dark">チュートリアル</button>
+        <button id="btn-close-guide" type="button" class="game-button glass-dark">閉じる</button>
       </div>
-    </div>
-
-    <!-- 9-Shot Gesture Guide Modal -->
-    <div id="guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div class="glass-dark w-full max-w-xl rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/15 max-h-[88vh] overflow-y-auto">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-lg sm:text-xl font-black tracking-tight text-white">9 BADMINTON STROKES</h2>
-            <p class="text-[11px] text-slate-400">The line picks the shot. Finish left or right to aim, and swipe faster for more power.</p>
-          </div>
-          <button id="btn-close-guide" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center transition">✕</button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25">
-            <div class="font-black text-amber-300">1. JUMPING SMASH</div>
-            <div class="text-slate-300 mt-0.5">Jump and draw a fast, long upward line. Strike while the shuttle is high.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25">
-            <div class="font-black text-rose-300">2. SMASH</div>
-            <div class="text-slate-300 mt-0.5">Draw a fast, long upward line. Use it when the shuttle is above shoulder height.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-orange-500/10 border border-orange-400/25">
-            <div class="font-black text-orange-300">3. HALF SMASH</div>
-            <div class="text-slate-300 mt-0.5">Draw a long upward line at medium speed.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-yellow-500/10 border border-yellow-400/25">
-            <div class="font-black text-yellow-300">4. DRIVE</div>
-            <div class="text-slate-300 mt-0.5">Draw a quick horizontal line toward the side you want to hit.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-400/25">
-            <div class="font-black text-sky-300">5. HIGH CLEAR</div>
-            <div class="text-slate-300 mt-0.5">Draw a long upward arc ending nearly above its start.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-400/25">
-            <div class="font-black text-cyan-300">6. LOB / UNDERHAND</div>
-            <div class="text-slate-300 mt-0.5">Draw a quick or long upward curve toward either side.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-violet-500/10 border border-violet-400/25">
-            <div class="font-black text-violet-300">7. CUT / SLICE</div>
-            <div class="text-slate-300 mt-0.5">Draw a short, slow upward curve toward either side.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-teal-500/10 border border-teal-400/25">
-            <div class="font-black text-teal-300">8. DROP</div>
-            <div class="text-slate-300 mt-0.5">Draw a slow, medium upward line for a soft shot.</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 sm:col-span-2">
-            <div class="font-black text-emerald-300">9. HAIRPIN</div>
-            <div class="text-slate-300 mt-0.5">Near the net, draw a very short, slow upward line.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Subtle Mobile Portrait Warning -->
-    <div id="rotate-hint" class="fixed bottom-1 left-1/2 -translate-x-1/2 z-10 pointer-events-none items-center gap-1.5 px-3 py-1 rounded-full glass-dark text-[10px] text-slate-300">
-      <span>Rotate to landscape for best controls</span>
-    </div>
-  </div>
+    </dialog>
+  </main>
 
   <script src="./athlete-heads.js"></script>
   <script src="./athlete.js"></script>
@@ -451,6 +377,7 @@
     const SHUTTLE_DRAG = 0.26;
     const SHUTTLE_FLOOR = 0.065;
     const RACKET_REACH = 1.52;
+    const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
 
     const state = {
@@ -474,6 +401,7 @@
         vz: 0,
         vy: 0,
         grounded: true,
+        jumpWindup: 0,
         swingTimer: 0,
         swingDuration: 0.42,
         swingType: 'CLEAR', // 'SMASH' | 'CLEAR' | 'DRIVE' | 'DROP'
@@ -516,9 +444,9 @@
     const scoreCpuEl = document.getElementById('score-cpu');
     const rallyCountEl = document.getElementById('rally-count');
     const statusTextEl = document.getElementById('status-text');
-    const statusDotEl = document.getElementById('status-dot');
-    const badgeContainer = document.getElementById('shot-badge-container');
-    const drawHintEl = document.getElementById('draw-hint');
+    const lastShot = document.getElementById('last-shot');
+    const lastShotName = document.getElementById('last-shot-name');
+    const lastShotDetail = document.getElementById('last-shot-detail');
 
     function updateHUD() {
       scorePlayerEl.textContent = state.playerScore;
@@ -526,32 +454,15 @@
       rallyCountEl.textContent = state.rally;
     }
 
-    function setStatus(text, colorClass = 'bg-emerald-400') {
-      if (statusTextEl) statusTextEl.textContent = text;
-      if (statusDotEl) {
-        statusDotEl.className = `w-2 h-2 rounded-full ${colorClass}`;
-      }
+    function setStatus(text) {
+      if (statusTextEl.textContent !== text) statusTextEl.textContent = text;
     }
 
-    function showShotBadge(label, subText, accentHex = '#38bdf8') {
-      const badge = document.createElement('div');
-      badge.className = 'shot-badge-anim glass-dark px-5 py-2 rounded-2xl flex flex-col items-center shadow-2xl';
-      badge.style.borderColor = accentHex;
-      badge.style.boxShadow = `0 0 28px ${accentHex}44`;
-
-      const title = document.createElement('span');
-      title.className = 'text-lg sm:text-2xl font-black italic tracking-tight leading-none';
-      title.style.color = accentHex;
-      title.textContent = label;
-
-      const sub = document.createElement('span');
-      sub.className = 'text-[10px] sm:text-xs font-bold tracking-widest text-slate-200 uppercase mt-1';
-      sub.textContent = subText;
-
-      badge.appendChild(title);
-      badge.appendChild(sub);
-      badgeContainer.innerHTML = '';
-      badgeContainer.appendChild(badge);
+    function showShot(label, detail, color) {
+      lastShotName.textContent = label;
+      lastShotName.style.color = color;
+      lastShotDetail.textContent = detail;
+      lastShot.hidden = false;
     }
 
     // =========================================================================
@@ -570,12 +481,12 @@
     scene.background = new THREE.Color('#07090e');
     scene.fog = new THREE.FogExp2('#07090e', 0.028);
 
-    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 3.5, 9.5);
+    const camera = new THREE.PerspectiveCamera(53, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.52, 9.25);
     camera.lookAt(0, 0.85, -1.5);
 
     // Arena Lighting
-    const ambientLight = new THREE.AmbientLight('#b8d0f0', 0.52);
+    const ambientLight = new THREE.HemisphereLight('#dce7f7', '#637a72', 0.51);
     scene.add(ambientLight);
 
     const mainSpot = new THREE.DirectionalLight('#ffffff', 1.35);
@@ -583,6 +494,7 @@
     mainSpot.castShadow = true;
     mainSpot.shadow.mapSize.width = 1024;
     mainSpot.shadow.mapSize.height = 1024;
+    mainSpot.shadow.normalBias = 0.017;
     mainSpot.shadow.camera.near = 1;
     mainSpot.shadow.camera.far = 30;
     const d = 10;
@@ -859,6 +771,9 @@
     shuttleGroup.add(cork, skirt);
     shuttleGroup.scale.setScalar(0.60);
     scene.add(shuttleGroup);
+    const heldShuttle = new THREE.Vector3();
+    const flightAxis = new THREE.Vector3(0, -1, 0);
+    const flightDirection = new THREE.Vector3();
 
     // Larger, brighter Predicted Landing Target Marker on the court floor
     const landingMarker = new THREE.Mesh(
@@ -885,265 +800,269 @@
     // =========================================================================
     // 5. CONTROLS: FLOATING VIRTUAL JOYSTICK + SINGLE JUMP + KEYBOARD
     // =========================================================================
-    const joystickTouchArea = document.getElementById('joystick-touch-area');
     const joystickBase = document.getElementById('joystick-base');
     const joystickKnob = document.getElementById('joystick-knob');
-    let joyPointerId = null;
-    let joyOriginX = 0;
-    let joyOriginY = 0;
-    const JOY_MAX_R = 48;
+    const jumpButton = document.getElementById('jump-btn-right');
+    const guideModal = document.getElementById('guide-modal');
+    const tutorialPanel = document.getElementById('tutorial');
+    const tutorialTitle = document.getElementById('tutorial-title');
+    const tutorialCopy = document.getElementById('tutorial-copy');
     const keys = {};
+    let movePointer = null;
+    let tutorialStep = null;
+    let tutorialStart;
+    let tutorialJumped = false;
 
-    function updateJoystickMove(clientX, clientY) {
-      let dx = clientX - joyOriginX;
-      let dy = clientY - joyOriginY;
-      const dist = Math.hypot(dx, dy);
-      if (dist > JOY_MAX_R) {
-        dx = (dx / dist) * JOY_MAX_R;
-        dy = (dy / dist) * JOY_MAX_R;
-      }
-
-      joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-      state.player.moveX = dx / JOY_MAX_R;
-      state.player.moveZ = dy / JOY_MAX_R;
+    function updateJoystick(event) {
+      const dx = event.clientX - movePointer.x;
+      const dy = event.clientY - movePointer.y;
+      const inputRadius = Math.max(32, joystickBase.clientWidth * 0.45);
+      const length = Math.max(inputRadius, Math.hypot(dx, dy));
+      state.player.moveX = dx / length;
+      state.player.moveZ = dy / length;
+      const knobRadius = joystickBase.clientWidth * 0.23;
+      joystickKnob.style.transform = `translate(calc(-50% + ${state.player.moveX * knobRadius}px), calc(-50% + ${state.player.moveZ * knobRadius}px))`;
     }
 
-    function hideJoystick() {
-      joyPointerId = null;
-      joystickBase.classList.remove('visible');
+    function releaseJoystick() {
+      movePointer = null;
+      state.player.moveX = state.player.moveZ = 0;
       joystickKnob.style.transform = 'translate(-50%, -50%)';
-      state.player.moveX = 0;
-      state.player.moveZ = 0;
     }
 
-    joystickTouchArea.addEventListener('pointerdown', (e) => {
+    joystickBase.addEventListener('pointerdown', (event) => {
+      if (movePointer || event.button !== 0) return;
+      event.preventDefault();
       sound.unlock();
-      e.preventDefault();
-      if (joyPointerId !== null) return;
-      joyPointerId = e.pointerId;
-      joyOriginX = e.clientX;
-      joyOriginY = e.clientY;
-      joystickBase.style.left = `${joyOriginX}px`;
-      joystickBase.style.top = `${joyOriginY}px`;
-      joystickBase.classList.add('visible');
-      joystickKnob.style.transform = 'translate(-50%, -50%)';
-      joystickTouchArea.setPointerCapture(e.pointerId);
+      movePointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      joystickBase.setPointerCapture(event.pointerId);
     });
 
-    joystickTouchArea.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== joyPointerId) return;
-      e.preventDefault();
-      updateJoystickMove(e.clientX, e.clientY);
+    joystickBase.addEventListener('pointermove', (event) => {
+      if (movePointer?.id === event.pointerId) updateJoystick(event);
     });
 
-    function releaseJoystick(event) {
-      if (event.pointerId === joyPointerId) hideJoystick();
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      joystickBase.addEventListener(type, (event) => {
+        if (movePointer?.id === event.pointerId) releaseJoystick();
+      });
     }
-    joystickTouchArea.addEventListener('pointerup', releaseJoystick);
-    joystickTouchArea.addEventListener('pointercancel', releaseJoystick);
-    joystickTouchArea.addEventListener('lostpointercapture', releaseJoystick);
 
-    // Single Jump Button trigger (Right side only + Space key)
     function triggerJump() {
       sound.unlock();
-      if (state.player.grounded) {
-        state.player.vy = 5.6;
-        state.player.grounded = false;
-        sound.playJump();
-      }
+      const player = state.player;
+      if (!player.grounded || player.jumpWindup > 0) return;
+      player.jumpWindup = 0.095;
+      if (tutorialStep === 'JUMP') tutorialJumped = true;
     }
 
-    const jumpBtnRight = document.getElementById('jump-btn-right');
-    jumpBtnRight.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      jumpBtnRight.classList.add('active');
+    jumpButton.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
       triggerJump();
     });
-    const clearJumpRight = () => jumpBtnRight.classList.remove('active');
-    jumpBtnRight.addEventListener('pointerup', clearJumpRight);
-    jumpBtnRight.addEventListener('pointercancel', clearJumpRight);
-    jumpBtnRight.addEventListener('pointerleave', clearJumpRight);
-
-    // Shot Guide Modal Toggle
-    const guideModal = document.getElementById('guide-modal');
-    document.getElementById('btn-guide').addEventListener('click', () => {
-      guideModal.classList.remove('hidden');
-      guideModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-guide').addEventListener('click', () => {
-      guideModal.classList.add('hidden');
-      guideModal.classList.remove('flex');
-    });
-    guideModal.addEventListener('click', (e) => {
-      if (e.target === guideModal) {
-        guideModal.classList.add('hidden');
-        guideModal.classList.remove('flex');
-      }
+    jumpButton.addEventListener('click', (event) => {
+      if (event.detail === 0) triggerJump();
     });
 
-    // Keyboard fallback for desktop testing
-    window.addEventListener('keydown', (e) => {
-      keys[e.code] = true;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (!e.repeat) triggerJump();
+    const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+    window.addEventListener('keydown', (event) => {
+      if (guideModal.open) return;
+      if (moveKeys.has(event.code)) {
+        event.preventDefault();
+        keys[event.code] = true;
+      }
+      if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        if (!event.repeat) triggerJump();
       }
     });
-    window.addEventListener('keyup', (e) => {
-      keys[e.code] = false;
-    });
+    window.addEventListener('keyup', (event) => { keys[event.code] = false; });
     window.addEventListener('blur', () => {
       for (const key of Object.keys(keys)) keys[key] = false;
-      hideJoystick();
+      releaseJoystick();
+      clearStroke();
     });
 
-    document.getElementById('btn-serve').addEventListener('click', () => {
+    function setTutorialStep(step) {
+      tutorialStep = step;
+      tutorialPanel.hidden = !step;
+      if (step === 'MOVE') {
+        tutorialStart = { x: state.player.x, z: state.player.z };
+        tutorialTitle.textContent = '１／３　移動してみよう';
+        tutorialCopy.innerHTML = '<span class="keyboard-only">矢印キーかＷ・Ａ・Ｓ・Ｄキーを押します。</span><span class="touch-only">左下の「移動」を押したまま、動きたい方へずらします。</span>';
+      } else if (step === 'JUMP') {
+        tutorialJumped = false;
+        tutorialTitle.textContent = '２／３　ジャンプしてみよう';
+        tutorialCopy.textContent = '「ジャンプ」ボタンか、スペースキーを押します。';
+      } else if (step === 'SERVE') {
+        tutorialTitle.textContent = '３／３　サーブしてみよう';
+        tutorialCopy.textContent = 'コートの好きな場所を、下から上へなぞって離します。';
+      }
+    }
+
+    function finishTutorial() {
+      setTutorialStep(null);
+      try { localStorage.setItem('badminton-tutorial-v1', 'done'); } catch { /* Storage may be disabled. */ }
+    }
+
+    function resetMatch() {
+      state.playerScore = state.cpuScore = 0;
+      Object.assign(state.player, { x: 0, z: 4.3, y: 0, vx: 0, vy: 0, vz: 0, grounded: true, landSquash: 0, jumpWindup: 0 });
+      Object.assign(state.cpu, { x: 0, z: -4.4, vx: 0, vz: 0 });
+      lastShot.hidden = true;
+      resetForServe('PLAYER');
+    }
+
+    document.getElementById('btn-guide').addEventListener('click', () => {
+      for (const key of Object.keys(keys)) keys[key] = false;
+      releaseJoystick();
+      clearStroke();
+      guideModal.showModal();
+    });
+    document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.close());
+    guideModal.addEventListener('close', () => threeCanvas.focus({ preventScroll: true }));
+    document.getElementById('btn-tutorial').addEventListener('click', () => {
+      guideModal.close();
+      document.activeElement.blur();
+      resetMatch();
+      setTutorialStep('MOVE');
+    });
+    document.getElementById('tutorial-skip').addEventListener('click', (event) => {
+      event.currentTarget.blur();
+      finishTutorial();
+    });
+    document.getElementById('btn-serve').addEventListener('click', (event) => {
+      event.currentTarget.blur();
       sound.unlock();
       resetForServe('PLAYER');
     });
-
-    document.getElementById('btn-reset').addEventListener('click', () => {
+    document.getElementById('btn-reset').addEventListener('click', (event) => {
+      event.currentTarget.blur();
       sound.unlock();
-      state.playerScore = 0;
-      state.cpuScore = 0;
-      state.rally = 0;
-      state.player.x = 0;
-      state.player.z = 4.3;
-      Object.assign(state.player, { y: 0, vx: 0, vy: 0, vz: 0, grounded: true, landSquash: 0 });
-      state.cpu.x = 0;
-      state.cpu.z = -4.4;
-      state.cpu.vx = state.cpu.vz = 0;
-      updateHUD();
-      resetForServe('PLAYER');
+      const teaching = tutorialStep !== null;
+      resetMatch();
+      if (teaching) setTutorialStep('MOVE');
     });
 
-    // =========================================================================
-    // 6. RIGHT DRAW PAD & STROKE GESTURE RECOGNITION
-    // =========================================================================
-    const drawPadWrapper = document.getElementById('draw-pad-wrapper');
+    // Court-wide strokes. The overlay renders the line without intercepting input.
     const drawCanvas = document.getElementById('draw-canvas');
     const dctx = drawCanvas.getContext('2d');
-
-    function resizeDrawCanvas() {
-      const rect = drawPadWrapper.getBoundingClientRect();
-      drawCanvas.width = rect.width * window.devicePixelRatio;
-      drawCanvas.height = rect.height * window.devicePixelRatio;
-      dctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
-    }
-    resizeDrawCanvas();
-    window.addEventListener('resize', () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      resizeDrawCanvas();
-    });
-
-    let drawing = false;
     let drawPointerId = null;
     let strokePoints = [];
     let trailFadeTimer = 0;
     let trailColor = '#38bdf8';
     let drawBounds;
+    let viewWidth;
+    let viewHeight;
+    const trailDuration = 0.25;
 
-    function renderStrokeTrail(color = '#34d399', alpha = 1) {
-      const w = drawPadWrapper.clientWidth;
-      const h = drawPadWrapper.clientHeight;
-      dctx.clearRect(0, 0, w, h);
+    function resizeCourt() {
+      viewWidth = threeCanvas.clientWidth;
+      viewHeight = threeCanvas.clientHeight;
+      const scale = Math.min(window.devicePixelRatio, 2);
+      renderer.setSize(viewWidth, viewHeight, false);
+      camera.aspect = viewWidth / Math.max(1, viewHeight);
+      camera.updateProjectionMatrix();
+      drawCanvas.width = Math.round(viewWidth * scale);
+      drawCanvas.height = Math.round(viewHeight * scale);
+      dctx.setTransform(scale, 0, 0, scale, 0, 0);
+      clearStroke();
+    }
+
+    function renderStrokeTrail(color = '#38bdf8', alpha = 1) {
+      dctx.clearRect(0, 0, viewWidth, viewHeight);
       if (strokePoints.length < 2) return;
-
       dctx.save();
       dctx.lineCap = 'round';
       dctx.lineJoin = 'round';
       dctx.globalAlpha = alpha;
       dctx.shadowColor = color;
-      dctx.shadowBlur = 14;
+      dctx.shadowBlur = 9;
       dctx.strokeStyle = color;
-      dctx.lineWidth = 4.5;
-
+      dctx.lineWidth = 3;
       dctx.beginPath();
       dctx.moveTo(strokePoints[0].x, strokePoints[0].y);
-      for (let i = 1; i < strokePoints.length; i++) {
-        dctx.lineTo(strokePoints[i].x, strokePoints[i].y);
-      }
+      for (const point of strokePoints.slice(1)) dctx.lineTo(point.x, point.y);
       dctx.stroke();
-
-      // Glowing tip
-      const last = strokePoints[strokePoints.length - 1];
-      dctx.fillStyle = '#ffffff';
-      dctx.beginPath();
-      dctx.arc(last.x, last.y, 4.5, 0, Math.PI * 2);
-      dctx.fill();
       dctx.restore();
     }
 
     function sampleStroke(event) {
-      const point = {
-        x: THREE.MathUtils.clamp(event.clientX - drawBounds.left, 0, drawBounds.width),
-        y: THREE.MathUtils.clamp(event.clientY - drawBounds.top, 0, drawBounds.height),
-        t: event.timeStamp,
-      };
-      strokePoints.push(point);
+      const x = THREE.MathUtils.clamp(event.clientX - drawBounds.left, 0, drawBounds.width);
+      const y = THREE.MathUtils.clamp(event.clientY - drawBounds.top, 0, drawBounds.height);
+      strokePoints.push({ x, y, t: event.timeStamp });
     }
 
-    drawCanvas.addEventListener('pointerdown', (event) => {
-      if (drawing || event.button !== 0) return;
+    threeCanvas.addEventListener('pointerdown', (event) => {
+      if (drawPointerId !== null || event.button !== 0) return;
       event.preventDefault();
+      document.activeElement.blur();
       sound.unlock();
-      drawing = true;
       drawPointerId = event.pointerId;
-      drawCanvas.setPointerCapture(event.pointerId);
-      drawBounds = drawCanvas.getBoundingClientRect();
+      threeCanvas.setPointerCapture(event.pointerId);
+      drawBounds = threeCanvas.getBoundingClientRect();
       strokePoints = [];
       trailFadeTimer = 0;
       sampleStroke(event);
-      drawHintEl.style.opacity = '0.12';
-      renderStrokeTrail('#38bdf8');
+      renderStrokeTrail();
     });
 
-    drawCanvas.addEventListener('pointermove', (event) => {
-      if (!drawing || event.pointerId !== drawPointerId) return;
+    threeCanvas.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== drawPointerId) return;
       const samples = event.getCoalescedEvents?.();
-      const events = samples?.length ? samples : [event];
-      for (const sample of events) sampleStroke(sample);
-      renderStrokeTrail('#38bdf8');
+      for (const sample of samples?.length ? samples : [event]) sampleStroke(sample);
+      renderStrokeTrail();
     });
 
-    drawCanvas.addEventListener('pointerup', (event) => {
-      if (!drawing || event.pointerId !== drawPointerId) return;
+    threeCanvas.addEventListener('pointerup', (event) => {
+      if (event.pointerId !== drawPointerId) return;
       sampleStroke(event);
-      drawing = false;
       drawPointerId = null;
-      const stroke = Strokes.analyze(strokePoints, Math.min(drawBounds.width, drawBounds.height),
-        !state.player.grounded);
-      trailFadeTimer = 0.42;
+      const gestureSize = THREE.MathUtils.clamp(Math.min(drawBounds.width, drawBounds.height) * 0.46, 145, 290);
+      const stroke = Strokes.analyze(strokePoints, gestureSize, !state.player.grounded);
+      trailFadeTimer = trailDuration;
       trailColor = stroke ? Strokes.shots[stroke.type].color : '#94a3b8';
       renderStrokeTrail(trailColor);
       if (stroke) queueStroke(stroke);
     });
 
-    function cancelStroke(event) {
-      if (!drawing || event.pointerId !== drawPointerId) return;
-      drawing = false;
+    function clearStroke() {
       drawPointerId = null;
-      strokePoints = [];
       trailFadeTimer = 0;
-      drawHintEl.style.opacity = '1';
+      strokePoints = [];
       renderStrokeTrail();
     }
-    drawCanvas.addEventListener('pointercancel', cancelStroke);
-    drawCanvas.addEventListener('lostpointercapture', cancelStroke);
 
-    function beginSwing(entity, animation, aim) {
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      threeCanvas.addEventListener(type, (event) => {
+        if (event.pointerId === drawPointerId) clearStroke();
+      });
+    }
+    window.addEventListener('resize', resizeCourt);
+    resizeCourt();
+
+    function beginSwing(entity, animation, aim, contact = state.shuttle) {
+      const facing = entity === state.player ? 1 : -1;
+      entity.strokeReachX = (contact.x - entity.x) * facing;
+      entity.strokeReachY = contact.y - entity.y;
+      entity.strokeReachZ = (contact.z - entity.z) * facing;
+      entity.swingShort = animation === 'DROP';
+      if (animation === 'DROP' && entity.strokeReachY > 1.70) animation = 'OVERHEAD_DROP';
+      if (animation === 'CLEAR' && entity.strokeReachY < 1.35) animation = 'LIFT';
+      if (['DROP', 'DRIVE'].includes(animation) && entity.strokeReachX < -0.36) animation = 'BACKHAND';
       entity.swingType = animation;
       entity.swingAim = aim;
-      entity.swingDuration = animation === 'SMASH' ? 0.38 : 0.42;
-      // The player commits on release. Begin partway through the wind-up so contact is responsive.
-      entity.swingTimer = entity.swingDuration * 0.73;
-      return entity.swingDuration * ((animation === 'SERVE' ? 0.55 : 0.52) - 0.27);
+      entity.swingDuration = animation === 'SMASH' ? 0.41 : 0.43;
+      const contactPhase = animation === 'SERVE' ? 0.55 : 0.52;
+      const anticipation = animation === 'SERVE' ? 0.17 : SWING_CONTACT_LEAD;
+      entity.swingStart = contactPhase - anticipation / entity.swingDuration;
+      entity.swingTimer = entity.swingDuration * (1 - entity.swingStart);
+      return anticipation;
     }
 
     function queueStroke(stroke) {
-      if (state.pendingHit) return;
+      if (state.pendingHit || tutorialStep === 'MOVE' || tutorialStep === 'JUMP') return;
       if (state.phase === 'SERVE_WAIT' && state.server === 'PLAYER') {
         state.pendingHit = { stroke, timer: beginSwing(state.player, 'SERVE', stroke.aim), serve: true };
       } else if (state.phase === 'RALLY' && state.lastHitter === 'CPU') {
@@ -1173,15 +1092,15 @@
       if (state.queuedStroke) {
         const queued = state.queuedStroke;
         queued.timer -= dt;
-        const contactSoon = shuttlePosition(0.097);
+        const contactSoon = shuttlePosition(SWING_CONTACT_LEAD);
         if (canReceive(state.player, 1, RACKET_REACH, contactSoon)) {
           const stroke = selectContactStroke(queued.stroke, contactSoon.y, state.player);
           const animation = Strokes.shots[stroke.type].animation;
-          state.pendingHit = { stroke, requestedType: queued.stroke.type, timer: beginSwing(state.player, animation, stroke.aim) };
+          state.pendingHit = { stroke, requestedType: queued.stroke.type, timer: beginSwing(state.player, animation, stroke.aim, contactSoon) };
           state.queuedStroke = null;
         } else if (queued.timer <= 0) {
           state.queuedStroke = null;
-          setStatus('Move into reach, then swipe as the shuttle arrives', 'bg-amber-400');
+          setStatus('落下地点に近づき、届くところでなぞって返球');
         }
       }
 
@@ -1191,7 +1110,7 @@
       if (hit.timer > 0) return;
       state.pendingHit = null;
       if (!hit.serve && !canReceive(state.player, 1, RACKET_REACH + 0.17)) {
-        setStatus('Missed · move in and time your swipe', 'bg-amber-400');
+        setStatus('空振り。シャトルを引きつけて返球');
         return;
       }
 
@@ -1200,6 +1119,7 @@
       const target = Strokes.trajectory(stroke, HALF_W);
       if (hit.serve) {
         state.phase = 'RALLY';
+        if (tutorialStep === 'SERVE') finishTutorial();
         state.shuttle.x = state.player.x + 0.28;
         state.shuttle.y = state.player.y + 1.04;
         state.shuttle.z = state.player.z - 0.4;
@@ -1212,11 +1132,11 @@
       state.lastHitter = 'PLAYER';
       state.rally++;
       const speed = launchShuttleTo(target.x, -target.depth, target.time);
-      const side = Math.abs(stroke.aim) < 0.12 ? 'CENTER' : stroke.aim < 0 ? 'LEFT' : 'RIGHT';
-      const shotLabel = hit.serve ? 'SERVE' : shot.label;
-      const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? ' · REACH ADJUSTED' : '';
-      showShotBadge(shotLabel, `${side} · ${speed} km/h${adjustment}`, shot.color);
-      setStatus('Watch for the return', 'bg-sky-400');
+      const side = Math.abs(stroke.aim) < 0.12 ? '中央' : stroke.aim < 0 ? '左' : '右';
+      const shotLabel = hit.serve ? 'サーブ' : shot.label;
+      const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
+      showShot(shotLabel, `${side}・時速${speed}キロ${adjustment}`, shot.color);
+      setStatus('相手の返球に備える');
       sound.playHit(stroke.power, !hit.serve && shot.animation === 'SMASH');
       updateHUD();
     }
@@ -1288,13 +1208,13 @@
         state.shuttle.x = state.player.x + 0.35;
         state.shuttle.y = state.player.y + 1.04;
         state.shuttle.z = state.player.z - 0.35;
-        setStatus('Swipe on the right pad to serve!', 'bg-emerald-400');
+        setStatus('画面を下から上へなぞってサーブ');
       } else {
         state.pointTimer = 1.1;
         state.shuttle.x = state.cpu.x - 0.3;
         state.shuttle.y = 1.04;
         state.shuttle.z = state.cpu.z + 0.3;
-        setStatus('CPU is serving...', 'bg-rose-400');
+        setStatus('相手のサーブ');
       }
       updateHUD();
     }
@@ -1311,13 +1231,11 @@
       if (winner === 'PLAYER') {
         state.playerScore++;
         sound.playPoint(true);
-        showShotBadge('POINT!', 'YOU WIN THE RALLY', '#34d399');
-        setStatus('Point to you! Preparing next serve...', 'bg-emerald-400');
+        setStatus('自分の得点。次のサーブを準備中');
       } else {
         state.cpuScore++;
         sound.playPoint(false);
-        showShotBadge('CPU POINT', 'OUT / MISSED', '#fb7185');
-        setStatus('CPU wins the point! Preparing next serve...', 'bg-rose-400');
+        setStatus('相手の得点。次のサーブを準備中');
       }
       updateHUD();
     }
@@ -1331,15 +1249,10 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, clock.getDelta());
 
-      // Fade gesture trail after release
-      if (!drawing && trailFadeTimer > 0) {
+      if (drawPointerId === null && trailFadeTimer > 0) {
         trailFadeTimer -= dt;
-        renderStrokeTrail(trailColor, Math.max(0, trailFadeTimer / 0.42));
-        if (trailFadeTimer <= 0) {
-          strokePoints = [];
-          dctx.clearRect(0, 0, drawPadWrapper.clientWidth, drawPadWrapper.clientHeight);
-          drawHintEl.style.opacity = '1';
-        }
+        if (trailFadeTimer > 0) renderStrokeTrail(trailColor, trailFadeTimer / trailDuration);
+        else clearStroke();
       }
 
       // ---- Player Movement ----
@@ -1362,16 +1275,26 @@
       state.player.vx = (state.player.x - previousX) / Math.max(0.001, dt);
       state.player.vz = (state.player.z - previousZ) / Math.max(0.001, dt);
 
-      // Player Jump Physics
-      if (!state.player.grounded) {
-        state.player.y += state.player.vy * dt;
-        state.player.vy -= 14.5 * dt;
-        if (state.player.y <= 0) {
-          state.player.y = 0;
-          state.player.vy = 0;
-          state.player.grounded = true;
-          state.player.landSquash = 0.22; // Trigger landing knee-bend absorption
+      const player = state.player;
+      if (!player.grounded) {
+        player.y += player.vy * dt - 7.25 * dt * dt;
+        player.vy -= 14.5 * dt;
+        if (player.y <= 0 && player.vy < 0) {
+          player.landSquash = Math.min(0.29, -player.vy * 0.058);
+          player.y = player.vy = 0;
+          player.grounded = true;
+          if (tutorialStep === 'JUMP' && tutorialJumped) setTutorialStep('SERVE');
         }
+      } else if (player.jumpWindup > 0) {
+        player.jumpWindup = Math.max(0, player.jumpWindup - dt);
+        if (player.jumpWindup === 0) {
+          player.vy = 4.65;
+          player.grounded = false;
+          sound.playJump();
+        }
+      }
+      if (tutorialStep === 'MOVE' && Math.hypot(player.x - tutorialStart.x, player.z - tutorialStart.z) >= 0.48) {
+        setTutorialStep('JUMP');
       }
 
       updatePlayerHit(dt);
@@ -1403,7 +1326,7 @@
             state.rally = 1;
             launchShuttleTo((Math.random() - 0.5) * 3.4, 3.8, 1.25);
             sound.playHit(0.5, false);
-            setStatus('Incoming · move toward the landing marker', 'bg-amber-400');
+            setStatus('返球が来ます。黄色い落下地点へ移動');
             updateHUD();
           }
         }
@@ -1451,16 +1374,6 @@
         }
       }
 
-      // Sync Shuttlecock Mesh & orientation along velocity
-      shuttleGroup.position.set(state.shuttle.x, state.shuttle.y, state.shuttle.z);
-      if (state.shuttle.active) {
-        const vLen = Math.hypot(state.shuttle.vx, state.shuttle.vy, state.shuttle.vz);
-        if (vLen > 0.2) {
-          const dir = new THREE.Vector3(state.shuttle.vx, state.shuttle.vy, state.shuttle.vz).normalize();
-          shuttleGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-        }
-      }
-
       // Predicted Landing Target Marker
       if (state.shuttle.active) {
         const landing = computeLandingPoint();
@@ -1497,28 +1410,46 @@
       if (incoming && cpu.swingTimer <= 0 && state.shuttle.z < -0.65 &&
           canReceive(cpu, -1, RACKET_REACH * 0.9, shuttlePosition(0.09))) {
         const type = state.shuttle.y < 1.23 ? 'LIFT' : Math.random() < 0.30 ? 'DROP' : 'CLEAR';
-        cpu.returnTimer = beginSwing(cpu, type, Math.random() - 0.5);
+        cpu.returnTimer = beginSwing(cpu, type, Math.random() - 0.5, shuttlePosition(SWING_CONTACT_LEAD));
       }
       if (cpu.returnTimer > 0) {
         cpu.returnTimer -= dt;
         if (cpu.returnTimer <= 0 && incoming && canReceive(cpu, -1, RACKET_REACH)) {
           state.lastHitter = 'CPU';
           state.rally++;
-          const short = cpu.swingType === 'DROP';
+          const short = cpu.swingShort;
           const x = (Math.random() - 0.5) * (COURT_W - 1.4);
           const z = short ? 1.65 + Math.random() * 0.75 : 4.25 + Math.random() * 1.48;
           launchShuttleTo(x, z, short ? 1.02 : 1.46);
-          setStatus('Incoming · move toward the landing marker', 'bg-amber-400');
+          setStatus('返球が来ます。黄色い落下地点へ移動');
           sound.playHit(0.55, false);
           updateHUD();
         }
       }
       Athlete.update(cpuChar, cpu, state.shuttle, dt);
 
+      shuttleGroup.position.set(state.shuttle.x, state.shuttle.y, state.shuttle.z);
+      if (state.shuttle.active) {
+        flightDirection.set(state.shuttle.vx, state.shuttle.vy, state.shuttle.vz);
+        if (flightDirection.lengthSq() > 0.04) {
+          shuttleGroup.quaternion.setFromUnitVectors(flightAxis, flightDirection.normalize());
+        }
+      } else if (state.phase === 'SERVE_WAIT') {
+        const playerServing = state.server === 'PLAYER';
+        const server = playerServing ? playerChar : cpuChar;
+        const releaseTimer = playerServing
+          ? state.pendingHit?.timer ?? 0.17
+          : state.cpu.serving ? state.pointTimer : 0.17;
+        const release = THREE.MathUtils.smoothstep(0.17 - releaseTimer, 0.065, 0.17);
+        server.left.hand.localToWorld(heldShuttle.set(0, -0.065, -0.028));
+        shuttleGroup.position.lerp(heldShuttle, 1 - release);
+        shuttleGroup.rotation.set(Math.PI, 0, playerServing ? -0.13 : 0.13);
+      }
+
       // ---- TPS Camera Smooth Follow + Smash Shake ----
       let camTargetX = state.player.x * 0.48;
-      let camTargetY = 3.5 + state.player.y * 0.15;
-      let camTargetZ = 9.5 + (state.player.z - 4.3) * 0.35;
+      let camTargetY = 3.52 + state.player.y * 0.15;
+      let camTargetZ = 9.25 + (state.player.z - 4.3) * 0.35;
 
       camera.position.x += (camTargetX - camera.position.x) * Math.min(1, 6 * dt);
       camera.position.y += (camTargetY - camera.position.y) * Math.min(1, 6 * dt);
@@ -1530,14 +1461,16 @@
         camera.position.y += (Math.random() - 0.5) * state.cameraShake;
       }
 
-      camera.lookAt(state.player.x * 0.25, 0.95, -1.6);
+      camera.lookAt(state.player.x * 0.25, 0.83, -1.6);
 
       renderer.render(scene, camera);
     }
 
     // Boot
     resetForServe('PLAYER');
-    updateHUD();
+    let tutorialComplete = false;
+    try { tutorialComplete = localStorage.getItem('badminton-tutorial-v1') === 'done'; } catch { /* Storage may be disabled. */ }
+    if (!tutorialComplete) setTutorialStep('MOVE');
     animate();
   </script>
 </body>
