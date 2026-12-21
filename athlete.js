@@ -542,12 +542,13 @@ const Athlete = (() => {
     const contact = active ? Math.sin(progress * Math.PI) ** 2 * windUp : 0;
     const low = entity.swingType === 'DROP' || entity.swingType === 'LIFT';
     const overhead = ['SMASH', 'CLEAR', 'OVERHEAD_DROP'].includes(entity.swingType);
-    const lunge = entity.grounded ? contact * (low ? 1 : 0.24) : 0;
+    const recovery = entity.grounded ? smooth(entity.returnRecovery ?? 0) : 0;
+    const lunge = entity.grounded ? Math.max(contact * (low ? 1 : 0.24), recovery) : 0;
     const reachX = clamp(entity.strokeReachX ?? 0, -0.75, 0.75);
-    const reachZ = clamp(entity.strokeReachZ ?? -0.55, -0.83, -0.18);
+    const reachZ = clamp(entity.strokeReachZ ?? -0.55, -0.83, recovery > 0 ? 0.65 : -0.18);
     const flight = entity.grounded ? 0 : smooth(entity.y / 0.46);
     const pelvisY = 0.849 + 0.005 * Math.sin(entity.animTime * 3.5)
-      - moving * 0.044 - prepare * 0.105 - entity.landSquash * 0.56 - 0.139 * lunge + 0.035 * flight;
+      - moving * 0.044 - prepare * 0.105 - entity.landSquash * 0.56 - 0.139 * lunge - 0.062 * recovery + 0.035 * flight;
     rig.root.position.set(entity.x, entity.y, entity.z);
     rig.pelvis.position.set(counter * 0.035 + lunge * reachX * 0.19, pelvisY, lunge * reachZ * 0.17);
 
@@ -557,8 +558,8 @@ const Athlete = (() => {
     const strokeHeight = clamp((entity.strokeReachY ?? 1.55) - (overhead ? 2.04 : 1.04), -0.58, 0.72);
     const wristFlex = Math.sin(wrist + Math.PI / 2) * 0.44;
 
-    rig.torso.rotation.set(lean - prepare * 0.23 + flight * (entity.vy > 0 ? 0.13 : -0.04),
-      turn + gaze * 0.19, sideLean - contact * reachX * 0.11);
+    rig.torso.rotation.set(lean - prepare * 0.23 + flight * (entity.vy > 0 ? 0.13 : -0.04) + recovery * reachZ * 0.30,
+      turn + gaze * 0.19, sideLean - (contact * 0.11 + recovery * 0.30) * reachX);
     rig.head.rotation.set(clamp((shuttle.y - entity.y - 1.58) * 0.28 - lean * 0.54, -0.37, 0.47),
       gaze * 0.68 - turn * 0.36, -sideLean * 0.64);
     rig.right.upper.rotation.set(shoulder + contact * strokeHeight * 0.34,

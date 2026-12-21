@@ -311,7 +311,7 @@
         画面の右半分をなぞって指やマウスボタンを離すと打てます。
         線の終点を左右にずらすとコースを狙えます。
       </p>
-      <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。自分の足元の輪が緑になったら返球できます。</p>
+      <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。足元の輪が緑なら返球でき、オレンジなら踏み込んで届きます。</p>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
         <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く速く上へ。線を少し傾けて左右を狙えます。</dd></div>
         <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、狙いたい側に少し傾けて長く速く上へ。</dd></div>
@@ -516,7 +516,9 @@
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
-    const SMASH_SPEED_FACTOR = 0.96;
+    const SMASH_SPEED_FACTOR = 0.91;
+    const RETURN_STEP_LIMIT = 0.43;
+    const RETURN_RECOVERY_TIME = 0.60;
     const JUMP_SPEED = 4.65;
     const JUMP_GRAVITY = 14.5;
     const CPU_JUMP_LEAD = 0.23;
@@ -1262,8 +1264,10 @@
         if (frame.shot) showShot(frame.shot.label, frame.shot.detail, frame.shot.color);
         else lastShot.hidden = true;
         if (frame.phase === 'SERVE_WAIT') setStatus(serveHint());
-        else if (frame.phase === 'RALLY') setStatus(frame.lastHitter === 'PLAYER' ? '相手の返球に備える' : '相手の打球が来ます');
-        else if (frame.phase === 'POINT_OVER') {
+        else if (frame.phase === 'RALLY') {
+          if (state.player.returnRecovery > 0.25) setStatus('踏み込んで返球。体勢を戻す');
+          else setStatus(frame.lastHitter === 'PLAYER' ? '相手の返球に備える' : '相手の打球が来ます');
+        } else if (frame.phase === 'POINT_OVER') {
           const point = frame.server === 'PLAYER' ? '自分のチームの得点' : '相手のチームの得点';
           setStatus(frame.pointReason ? `${frame.pointReason}。${point}` : point);
         }
@@ -1324,7 +1328,7 @@
     }
 
     function jumpEntity(entity) {
-      if (!entity.grounded || state.pendingHit?.serve ||
+      if (!entity.grounded || entity.returnStep || entity.returnRecovery > 0 || state.pendingHit?.serve ||
           ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) return;
       entity.vy = JUMP_SPEED;
       entity.grounded = false;
@@ -1724,6 +1728,44 @@
         height >= 0.28 && height <= 2.68;
     }
 
+    function getReturnStep(entity, facing, reach, contact) {
+      if (!entity.grounded || entity.returnRecovery > 0 || canReceive(entity, facing, reach, contact)) return null;
+      const dx = contact.x - entity.x;
+      const dz = contact.z - entity.z;
+      const behind = dz * facing;
+      const reachFraction = 1 - (reach - 0.08) / Math.max(0.001, Math.hypot(dx * 1.12, dz));
+      const turnFraction = behind > 0.57 ? 1 - 0.46 / behind : 0;
+      const fraction = Math.min(RETURN_STEP_LIMIT / Math.max(0.001, Math.hypot(dx, dz)), Math.max(reachFraction, turnFraction));
+      if (fraction <= 0) return null;
+
+      const human = isHuman(entity);
+      const halfWidth = MatchRules.width(state.doubles) / 2 + (human ? 0.30 : 0.10);
+      const step = {
+        x: THREE.MathUtils.clamp(entity.x + dx * fraction, -halfWidth, halfWidth),
+        z: THREE.MathUtils.clamp((entity.z + dz * fraction) * facing,
+          human ? 0.85 : 0.96, HALF_L + (human ? 0.4 : -0.10)) * facing,
+      };
+      return canReceive({ ...step, y: entity.y }, facing, reach, contact) ? step : null;
+    }
+
+    function advanceReturnStep(entity, time, dt) {
+      const step = entity.returnStep;
+      if (!step) return;
+      const fraction = Math.min(1, dt / time);
+      entity.x = THREE.MathUtils.lerp(entity.x, step.x, fraction);
+      entity.z = THREE.MathUtils.lerp(entity.z, step.z, fraction);
+      entity.vx = entity.vz = 0;
+      if (fraction === 1) {
+        entity.returnStep = null;
+        entity.returnRecovery = 1;
+      }
+    }
+
+    function advanceReturnRecovery(entity, dt) {
+      entity.returnRecovery = Math.max(0, (entity.returnRecovery ?? 0) - dt / RETURN_RECOVERY_TIME);
+      return 1 - 0.8 * THREE.MathUtils.smoothstep(entity.returnRecovery, 0, 1);
+    }
+
     function selectContactStroke(stroke, shuttleY, player) {
       const height = shuttleY - player.y;
       if (Strokes.shots[stroke.type].animation === 'SMASH' && height < 1.64) {
@@ -1741,9 +1783,13 @@
         const contactSoon = shuttlePosition(SWING_CONTACT_LEAD);
         const { player, side } = queued;
         const facing = MatchRules.facing(side);
-        if (canTakeServe(player) && canReceive(player, facing, RACKET_REACH, contactSoon)) {
+        const receiving = canTakeServe(player);
+        const inReach = receiving && canReceive(player, facing, RACKET_REACH, contactSoon);
+        const step = receiving && !inReach ? getReturnStep(player, facing, RACKET_REACH, contactSoon) : null;
+        if (inReach || step) {
           const stroke = selectContactStroke(queued.stroke, contactSoon.y, player);
           const animation = Strokes.shots[stroke.type].animation;
+          player.returnStep = step;
           state.pendingHit = { stroke, player, side, requestedType: queued.stroke.type,
             timer: beginSwing(player, animation, stroke.aim, contactSoon) };
           state.queuedStroke = null;
@@ -1755,10 +1801,11 @@
 
       const hit = state.pendingHit;
       if (!hit) return;
+      const player = hit.player ?? state.player;
+      advanceReturnStep(player, hit.timer, dt);
       hit.timer -= dt;
       if (hit.timer > 0) return;
       state.pendingHit = null;
-      const player = hit.player ?? state.player;
       const side = hit.side ?? 'PLAYER';
       const facing = MatchRules.facing(side);
       if (!hit.serve && !hit.practice && (state.lastHitter === side || !canTakeServe(player) ||
@@ -1805,7 +1852,7 @@
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
       showShot(shotLabel, `${direction}・時速${speed}キロ${adjustment}`, shot.color);
-      setStatus('相手の返球に備える');
+      setStatus(player === state.player && player.returnRecovery > 0 ? '踏み込みで返球。次の打球に備える' : '相手の返球に備える');
       sound.playHit(stroke.power, smash);
       updateHUD();
     }
@@ -1887,6 +1934,8 @@
       state.pointReason = null;
       for (const entity of [...team('PLAYER'), ...team('CPU')]) {
         entity.returnTimer = 0;
+        entity.returnStep = null;
+        entity.returnRecovery = 0;
         entity.reactionRemaining = 0;
         entity.jumpAttemptRally = 0;
         entity.serving = false;
@@ -1916,6 +1965,11 @@
       const previousServer = state.server;
       state.pendingHit = null;
       state.queuedStroke = null;
+      for (const entity of [...team('PLAYER'), ...team('CPU')]) {
+        entity.returnStep = null;
+        entity.returnRecovery = 0;
+        entity.returnTimer = 0;
+      }
       state.shuttle.active = false;
       state.service = null;
       state.server = winner;
@@ -1972,7 +2026,9 @@
         const deltaX = targetX - entity.x;
         const deltaZ = targetZ - entity.z;
         const travel = Math.hypot(deltaX, deltaZ);
-        const pace = side === 'PLAYER' ? Math.max(4.35, level.speed * 0.90) : level.speed;
+        const recovery = advanceReturnRecovery(entity, dt);
+        const pace = (side === 'PLAYER' ? Math.max(4.35, level.speed * 0.90) : level.speed) *
+          (entity.returnStep ? 0 : recovery);
         const approach = Math.min(pace, travel * 5.6) / Math.max(0.01, travel);
         const damping = 1 - Math.exp(-dt * 17);
         const oldX = entity.x;
@@ -1990,15 +2046,19 @@
           considerComputerJump(entity, facing, reach, level);
           const contact = shuttlePosition(SWING_CONTACT_LEAD);
           const hitter = { x: entity.x, z: entity.z, y: jumpHeight(entity.y, entity.vy, SWING_CONTACT_LEAD) };
-          if (canReceive(hitter, facing, reach * 0.91, contact)) {
+          const inReach = canReceive(hitter, facing, reach * 0.91, contact);
+          const step = inReach ? null : getReturnStep(entity, facing, reach, contact);
+          if (inReach || step) {
             const height = contact.y - hitter.y;
             const minSmashHeight = entity.grounded ? 2.08 + Math.max(0, Math.abs(contact.z) - 2.3) * 0.115 : 2.08;
             const attack = height >= minSmashHeight && (!entity.grounded || Math.random() < level.attack);
             const type = attack ? 'SMASH' : height < 1.52 ? 'LIFT' : Math.random() < level.dropChance ? 'DROP' : 'CLEAR';
+            entity.returnStep = step;
             entity.returnTimer = beginSwing(entity, type, 0, contact);
           }
         }
         if (entity.returnTimer > 0) {
+          advanceReturnStep(entity, entity.returnTimer, dt);
           entity.returnTimer -= dt;
           if (entity.returnTimer <= 0 && state.lastHitter !== side && state.phase === 'RALLY' &&
               canTakeServe(entity) && canReceive(entity, facing, reach)) {
@@ -2009,7 +2069,7 @@
     }
 
     function considerComputerJump(entity, facing, reach, level) {
-      if (!entity.grounded || state.service || level.jumpAttack === 0 ||
+      if (!entity.grounded || entity.returnRecovery > 0 || state.service || level.jumpAttack === 0 ||
           entity.jumpAttemptRally === state.rally || state.shuttle.y < 2.70 || state.shuttle.vy > 0) return;
       const contact = shuttlePosition(CPU_JUMP_LEAD);
       const jumper = {
@@ -2163,12 +2223,14 @@
     }
 
     function moveHuman(entity, side, input, dt) {
+      const recovery = advanceReturnRecovery(entity, dt);
+      if (entity.returnStep) return;
       let { x, z } = input;
       if (tutorialStep === 'SHOTS' || (state.phase === 'SERVE_WAIT' && inMatch()) ||
           ['MATCH_OVER', 'GAME_BREAK', 'INTERVAL'].includes(state.phase)) x = z = 0;
       const facing = MatchRules.facing(side);
       const halfWidth = MatchRules.width(state.doubles) / 2;
-      const moveSpeed = 5.6 / Math.max(1, Math.hypot(x, z));
+      const moveSpeed = 5.6 * recovery / Math.max(1, Math.hypot(x, z));
       const damping = 1 - Math.exp(-dt * 17);
       const oldX = entity.x;
       const oldZ = entity.z;
@@ -2199,9 +2261,10 @@
 
     function renderFrame(dt) {
       Athlete.update(playerChar, state.player, state.shuttle, dt);
-      const inRange = state.phase === 'RALLY' && state.lastHitter === 'CPU' &&
-        canTakeServe(state.player) && canReceive(state.player, 1);
-      playerChar.readyRing.material.color.set(inRange ? '#86efac' : '#67e8f9');
+      const receiving = state.phase === 'RALLY' && state.lastHitter === 'CPU' && canTakeServe(state.player);
+      const inRange = receiving && canReceive(state.player, 1);
+      const stretch = receiving && !inRange && getReturnStep(state.player, 1, RACKET_REACH, state.shuttle);
+      playerChar.readyRing.material.color.set(inRange ? '#86efac' : stretch ? '#fdba74' : '#67e8f9');
       playerChar.readyRing.position.set(state.player.x, 0.048, state.player.z);
       playerChar.readyRingOuter.position.set(state.player.x, 0.044, state.player.z);
       // Predicted Landing Target Marker

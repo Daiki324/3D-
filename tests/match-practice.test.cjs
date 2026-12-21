@@ -78,12 +78,14 @@ test('each online doubles seat sees itself and its own service order', () => {
     shuttle: { x: 0.3, y: 1.9, z: 2.1, vx: 0.2, vy: -1, vz: 0.4, active: true },
     landing: { x: 0.7, z: 4.6 }, pointTimer: 0, service: {},
   };
+  state.rival.returnRecovery = 0.65;
   const packet = online.pack(state, null, '');
   for (const slot of ['cpu', 'ally', 'rival']) {
     const frame = online.unpack(packet, slot);
     const facing = slot === 'ally' ? 1 : -1;
     assert.equal(frame.player.x, state[slot].x * facing);
     assert.equal(frame.player.z, state[slot].z * facing);
+    assert.equal(frame.player.returnRecovery, state[slot].returnRecovery ?? 0);
     assert.equal(frame.landing.x, state.landing.x * facing);
     assert.equal(frame.playerScore, slot === 'ally' ? 2 : 3);
     assert.equal(frame.server, slot === 'ally' ? 'CPU' : 'PLAYER');
@@ -97,4 +99,8 @@ test('each online doubles seat sees itself and its own service order', () => {
   assert.equal(online.input({ x: 2, z: 0 }, 'cpu'), null);
   assert.equal(online.stroke({ type: 'DRIVE', aim: 0, power: 2 }), null);
   assert.equal(online.unpack({ ...packet, actors: {} }, 'cpu'), null);
+  delete packet.actors.rival.returnRecovery;
+  assert.equal(online.unpack(packet, 'rival').player.returnRecovery, 0);
+  packet.actors.rival.returnRecovery = 1.1;
+  assert.equal(online.unpack(packet, 'rival'), null);
 });
