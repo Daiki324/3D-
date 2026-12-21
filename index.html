@@ -26,6 +26,7 @@
     body {
       color: #f8fafc;
       font-family: system-ui, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      -webkit-user-select: none;
       user-select: none;
     }
 
@@ -36,7 +37,13 @@
       width: var(--view-width, 100%);
       height: var(--view-height, 100%);
       overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
     }
+
+    #game-container button, #game-container select { touch-action: manipulation; }
 
     #three-canvas, #draw-canvas {
       position: absolute;
@@ -97,7 +104,7 @@
     .game-button:hover, .game-button:focus-visible { border-color: #7dd3fc; color: #fff; }
     .game-button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 
-    #joystick-base, #jump-btn-right {
+    #joystick-base, #game-container #jump-btn-right {
       position: absolute;
       z-index: 11;
       touch-action: none;
@@ -134,12 +141,12 @@
     #jump-btn-right {
       bottom: max(12px, var(--safe-bottom));
       right: max(12px, var(--safe-right));
-      width: 60px;
+      width: 78px;
       aspect-ratio: 1;
       background: rgba(85, 55, 13, 0.85);
       border: 1px solid #e9b952;
       color: #fef3c7;
-      font-size: 0.77rem;
+      font-size: 0.86rem;
       font-weight: 700;
     }
 
@@ -182,6 +189,29 @@
 
     #guide-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
     .guide-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .difficulty-choice {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 12px 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    .difficulty-choice select {
+      appearance: none;
+      -webkit-appearance: none;
+      min-height: 40px;
+      padding: 5px 26px 5px 9px;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      background:
+        linear-gradient(45deg, transparent 50%, #b9c7d8 50%) right 13px center / 5px 5px no-repeat,
+        linear-gradient(135deg, #b9c7d8 50%, transparent 50%) right 8px center / 5px 5px no-repeat,
+        #15212f;
+      color: #f8fafc;
+      font-size: 1rem;
+      color-scheme: dark;
+    }
     @media (any-pointer: coarse) {
       .keyboard-only { display: none; }
     }
@@ -229,6 +259,14 @@
 
     <dialog id="guide-modal" class="glass-dark" aria-labelledby="guide-title">
       <h2 id="guide-title" class="text-lg font-bold">遊び方</h2>
+      <div class="difficulty-choice">
+        <label for="cpu-level">相手の強さ</label>
+        <select id="cpu-level">
+          <option value="easy">やさしい</option>
+          <option value="normal" selected>ふつう</option>
+          <option value="hard">むずかしい</option>
+        </select>
+      </div>
       <p class="mt-1 text-sm text-slate-300">
         画面の左半分を押したまま、動きたい方向へずらします。右下の「ジャンプ」を押すと跳びます。
         <span class="keyboard-only">矢印キーまたはＷ・Ａ・Ｓ・Ｄキーでも移動でき、スペースキーでジャンプできます。</span>
@@ -392,7 +430,14 @@
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
 
+    const cpuLevels = {
+      easy:   { speed: 3.3, reaction: 0.30, anticipation: 0.11, reach: 0.78, width: 1.05, dropChance: 0.13, aimAway: 0, extraLoft: 5 },
+      normal: { speed: 4.8, reaction: 0.12, anticipation: 0.23, reach: 1.00, width: 2.35, dropChance: 0.30, aimAway: 0, extraLoft: 0 },
+      hard:   { speed: 5.9, reaction: 0.04, anticipation: 0.33, reach: 1.11, width: 2.62, dropChance: 0.41, aimAway: 0.74, extraLoft: -2 },
+    };
+
     const state = {
+      cpuLevel: 'normal',
       playerScore: 0,
       cpuScore: 0,
       rally: 0,
@@ -438,6 +483,7 @@
         swingType: 'CLEAR',
         animTime: 1.4,
         landSquash: 0,
+        reactionRemaining: 0,
       },
 
       // Shuttlecock physics
@@ -495,8 +541,35 @@
 
     const baseCameraFov = 53;
     const camera = new THREE.PerspectiveCamera(baseCameraFov, 1, 0.1, 100);
+    let courtFov = baseCameraFov;
+    const cameraSpace = new THREE.Vector3();
     camera.position.set(0, 3.52, 9.25);
     camera.lookAt(0, 0.85, -1.5);
+
+    function fovForShuttle(shuttle) {
+      cameraSpace.set(shuttle.x, shuttle.y, shuttle.z).applyMatrix4(camera.matrixWorldInverse);
+      const depth = Math.max(0.25, -cameraSpace.z);
+      const x = Math.abs(cameraSpace.x) / (camera.aspect * 0.89);
+      const y = Math.abs(cameraSpace.y) / (cameraSpace.y > 0 ? 0.69 : 0.88);
+      const angle = 2 * Math.atan((Math.max(x, y) + 0.13) / depth);
+      return Math.min(148, THREE.MathUtils.radToDeg(angle));
+    }
+
+    function frameShuttle(dt) {
+      let minimum = courtFov;
+      let target = courtFov;
+      if (state.shuttle.active) {
+        camera.updateMatrixWorld();
+        minimum = Math.max(courtFov, fovForShuttle(state.shuttle));
+        target = Math.max(minimum, fovForShuttle(shuttlePosition(0.29)));
+      }
+      const follow = 1 - Math.exp(-(target > camera.fov ? 15 : 4) * dt);
+      const nextFov = Math.max(minimum, THREE.MathUtils.lerp(camera.fov, target, follow));
+      if (Math.abs(nextFov - camera.fov) > 0.001) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+    }
 
     // Arena Lighting
     const ambientLight = new THREE.HemisphereLight('#dce7f7', '#637a72', 0.51);
@@ -817,6 +890,7 @@
     const joystickKnob = document.getElementById('joystick-knob');
     const jumpButton = document.getElementById('jump-btn-right');
     const guideModal = document.getElementById('guide-modal');
+    const cpuLevelSelect = document.getElementById('cpu-level');
     const tutorialPanel = document.getElementById('tutorial');
     const tutorialTitle = document.getElementById('tutorial-title');
     const tutorialCopy = document.getElementById('tutorial-copy');
@@ -825,6 +899,23 @@
     let tutorialStep = null;
     let tutorialStart;
     let tutorialJumped = false;
+
+    try {
+      const saved = localStorage.getItem('badminton-cpu-level');
+      if (Object.prototype.hasOwnProperty.call(cpuLevels, saved)) state.cpuLevel = saved;
+    } catch { /* Storage may be disabled. */ }
+    cpuLevelSelect.value = state.cpuLevel;
+    cpuLevelSelect.addEventListener('change', () => {
+      if (!Object.prototype.hasOwnProperty.call(cpuLevels, cpuLevelSelect.value)) return;
+      state.cpuLevel = cpuLevelSelect.value;
+      try { localStorage.setItem('badminton-cpu-level', state.cpuLevel); } catch { /* Storage may be disabled. */ }
+    });
+
+    for (const type of ['selectstart', 'contextmenu', 'dblclick']) {
+      gameContainer.addEventListener(type, (event) => {
+        if (event.target !== cpuLevelSelect) event.preventDefault();
+      });
+    }
 
     function updateJoystick(event) {
       const dx = event.clientX - movePointer.x;
@@ -991,7 +1082,8 @@
         portraitFraming = THREE.MathUtils.clamp((1 / camera.aspect - 1) / 1.2, 0, 1);
         const minHorizontalFov = THREE.MathUtils.degToRad(58);
         const portraitFov = 2 * Math.atan(Math.tan(minHorizontalFov / 2) / camera.aspect);
-        camera.fov = Math.max(baseCameraFov, THREE.MathUtils.radToDeg(portraitFov));
+        courtFov = Math.max(baseCameraFov, THREE.MathUtils.radToDeg(portraitFov));
+        camera.fov = courtFov;
         camera.updateProjectionMatrix();
         drawCanvas.width = threeCanvas.width;
         drawCanvas.height = threeCanvas.height;
@@ -1220,6 +1312,7 @@
       const shuttle = state.shuttle;
       const speed = ShuttlePhysics.launch(shuttle, targetX, targetZ, angle);
       shuttle.active = true;
+      if (state.lastHitter === 'PLAYER') state.cpu.reactionRemaining = cpuLevels[state.cpuLevel].reaction;
       state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
       return Math.round(speed * 3.6);
     }
@@ -1236,6 +1329,7 @@
       state.shuttle.vy = 0;
       state.shuttle.vz = 0;
       state.cpu.returnTimer = 0;
+      state.cpu.reactionRemaining = 0;
       state.cpu.serving = false;
       state.cpu.swingTimer = 0;
       state.player.swingTimer = 0;
@@ -1408,14 +1502,17 @@
 
       // ---- CPU movement and return ----
       const cpu = state.cpu;
+      const level = cpuLevels[state.cpuLevel];
       const incoming = state.phase === 'RALLY' && state.lastHitter === 'PLAYER';
-      const intercept = incoming ? shuttlePosition(0.23) : { x: 0, z: -4.15 };
-      const targetX = THREE.MathUtils.clamp(intercept.x + (incoming ? 0.26 : 0), -HALF_W, HALF_W);
-      const targetZ = THREE.MathUtils.clamp(intercept.z - (incoming ? 0.75 : 0), -HALF_L + 0.20, -1.02);
+      cpu.reactionRemaining = Math.max(0, cpu.reactionRemaining - dt);
+      const followingShot = incoming && cpu.reactionRemaining === 0;
+      const intercept = followingShot ? shuttlePosition(level.anticipation) : { x: 0, z: -4.15 };
+      const targetX = THREE.MathUtils.clamp(intercept.x + (followingShot ? 0.26 : 0), -HALF_W, HALF_W);
+      const targetZ = THREE.MathUtils.clamp(intercept.z - (followingShot ? 0.75 : 0), -HALF_L + 0.20, -1.02);
       const deltaX = targetX - cpu.x;
       const deltaZ = targetZ - cpu.z;
       const travel = Math.hypot(deltaX, deltaZ);
-      const approach = Math.min(4.8, travel * 5.6) / Math.max(0.01, travel);
+      const approach = Math.min(level.speed, travel * 5.6) / Math.max(0.01, travel);
       cpu.vx = THREE.MathUtils.lerp(cpu.vx, deltaX * approach, damping);
       cpu.vz = THREE.MathUtils.lerp(cpu.vz, deltaZ * approach, damping);
       const previousCPUx = cpu.x;
@@ -1425,20 +1522,24 @@
       cpu.vx = (cpu.x - previousCPUx) / Math.max(0.001, dt);
       cpu.vz = (cpu.z - previousCPUz) / Math.max(0.001, dt);
 
-      if (incoming && cpu.swingTimer <= 0 && state.shuttle.z < -0.65 &&
-          canReceive(cpu, -1, RACKET_REACH * 0.9, shuttlePosition(0.09))) {
-        const type = state.shuttle.y < 1.52 ? 'LIFT' : Math.random() < 0.30 ? 'DROP' : 'CLEAR';
+      const cpuReach = RACKET_REACH * level.reach;
+      if (followingShot && cpu.swingTimer <= 0 && state.shuttle.z < -0.65 &&
+          canReceive(cpu, -1, cpuReach * 0.9, shuttlePosition(SWING_CONTACT_LEAD))) {
+        const type = state.shuttle.y < 1.52 ? 'LIFT' : Math.random() < level.dropChance ? 'DROP' : 'CLEAR';
         cpu.returnTimer = beginSwing(cpu, type, Math.random() - 0.5, shuttlePosition(SWING_CONTACT_LEAD));
       }
       if (cpu.returnTimer > 0) {
         cpu.returnTimer -= dt;
-        if (cpu.returnTimer <= 0 && incoming && canReceive(cpu, -1, RACKET_REACH)) {
+        if (cpu.returnTimer <= 0 && incoming && canReceive(cpu, -1, cpuReach)) {
           state.lastHitter = 'CPU';
           state.rally++;
           const short = cpu.swingShort;
-          const x = (Math.random() - 0.5) * (COURT_W - 1.4);
+          const spread = Math.random() * 2 - 1;
+          const openSide = Math.abs(state.player.x) > 0.22
+            ? -Math.sign(state.player.x) : Math.sign(spread);
+          const x = THREE.MathUtils.lerp(spread, openSide, level.aimAway) * level.width;
           const z = short ? 1.65 + Math.random() * 0.75 : 4.25 + Math.random() * 1.48;
-          const loft = short ? 18 : cpu.swingType === 'LIFT' ? 51 : 39;
+          const loft = (short ? 18 : cpu.swingType === 'LIFT' ? 51 : 39) + level.extraLoft;
           launchShuttleTo(x, z, THREE.MathUtils.degToRad(loft));
           setStatus('返球が来ます。黄色い落下地点へ移動');
           sound.playHit(0.55, false);
@@ -1481,6 +1582,7 @@
       }
 
       camera.lookAt(state.player.x * 0.25, 0.83, -1.6);
+      frameShuttle(dt);
 
       renderer.render(scene, camera);
     }
