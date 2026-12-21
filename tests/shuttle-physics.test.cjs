@@ -131,6 +131,8 @@ test('extreme aim and power can land past the painted lines', () => {
     const controlled = drive(0.7, 0.62);
     assert.equal(rules.rallyIn(controlled.x, controlled.z, doubles), true);
     for (const side of [-1, 1]) {
+      const nearLine = drive(side * 0.93, 0.62);
+      assert.equal(rules.rallyIn(nearLine.x, nearLine.z, doubles), true);
       const wide = drive(side, 0.62);
       assert.ok(wide.x * side > rules.width(doubles) / 2);
       assert.equal(rules.rallyIn(wide.x, wide.z, doubles), false);
@@ -140,4 +142,18 @@ test('extreme aim and power can land past the painted lines', () => {
     assert.equal(rules.rallyIn(long.x, long.z, doubles), false);
     assert.equal(rules.rallyIn(rules.width(doubles) / 2, rules.halfLength, doubles), true);
   }
+});
+
+test('a hard clear near the back line gets a small margin', () => {
+  function clear(power) {
+    const body = {x: 0, y: 2.5, z: 2.1};
+    const target = strokes.trajectory({type: 'HIGH_CLEAR', aim: 0, power}, rules.width(false) / 2);
+    physics.launch(body, target.x, -target.depth, target.loft * Math.PI / 180);
+    return physics.forecast(body, net);
+  }
+  const hard = clear(0.94);
+  assert.equal(rules.rallyIn(hard.x, hard.z, false), true);
+  assert.ok(-hard.z > 6.45);
+  const fullPower = clear(1);
+  assert.equal(rules.rallyIn(fullPower.x, fullPower.z, false), false);
 });

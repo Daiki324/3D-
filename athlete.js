@@ -391,6 +391,16 @@ const Athlete = (() => {
       [0.52, [-0.27, 0.21, 1.09, -0.66, 0.54, -1.87, 0.43, 0.51]],
       [0.74, [-0.20, -0.14, 1.40, -0.38, 0.60, -2.07, -0.27, 0.46]],
     ],
+    BACKHAND_OVERHEAD: [
+      [0.31, [0.02, 0.77, 1.83, -0.57, 1.25, -2.31, 0.80, 0.98]],
+      [0.52, [-0.09, 0.45, 2.53, -0.43, 0.26, -2.48, 0.36, 0.63]],
+      [0.76, [-0.23, -0.20, 1.42, -0.21, 0.62, -2.04, -0.28, 0.39]],
+    ],
+    BACKHAND_UNDERARM: [
+      [0.31, [-0.28, 0.47, 0.30, -0.62, 0.80, 0.36, 0.70, 0.69]],
+      [0.52, [-0.37, 0.25, 0.65, -0.52, 0.29, 1.05, 0.42, 0.51]],
+      [0.76, [-0.19, -0.09, 1.10, -0.24, 0.58, 1.98, -0.27, 0.39]],
+    ],
     DROP: [
       [0.33, [-0.24, -0.19, 0.84, 0.48, 0.92, -1.89, -0.53, 0.88]],
       [0.56, [-0.43, 0.04, 0.52, 0.31, 0.29, -1.26, -0.46, 0.51]],
@@ -453,7 +463,19 @@ const Athlete = (() => {
       return;
     }
 
-    let swinging = rig.legs.find((leg) => leg.stepDuration > 0);
+    const stepPhase = entity.returnStepPhase ?? 0;
+    const stride = stepPhase > 0 ? Math.floor(stepPhase) : -1;
+    const firstFoot = Math.abs(reachX) > 0.22 ? Math.sign(reachX) : reachZ > 0 ? -1 : 1;
+    const forcedFoot = stride >= 0 ? rig.legs.find(leg => leg.side === (stride === 0 ? firstFoot : -firstFoot)) : null;
+    if (forcedFoot && rig.returnStride !== stride) {
+      for (const leg of rig.legs) {
+        if (leg.stepDuration > 0) leg.anchor.copy(leg.position);
+        leg.stepDuration = 0;
+      }
+      forcedFoot.liftOff.copy(forcedFoot.anchor);
+    }
+    rig.returnStride = stride;
+    let swinging = forcedFoot ?? rig.legs.find((leg) => leg.stepDuration > 0);
     let next = null;
     let largestLag = 0;
     const stanceWidth = mix(0.190, 0.160, smooth(speed / 4));
@@ -483,12 +505,12 @@ const Athlete = (() => {
       let lift = 0;
       let pitch = 0;
       if (leg === swinging) {
-        leg.stepTime += dt;
-        const progress = clamp(leg.stepTime / leg.stepDuration, 0, 1);
+        if (!forcedFoot) leg.stepTime += dt;
+        const progress = forcedFoot ? stepPhase - stride : clamp(leg.stepTime / leg.stepDuration, 0, 1);
         leg.position.copy(leg.liftOff).lerp(leg.target, smooth(progress));
         lift = Math.sin(progress * Math.PI) * (0.063 + Math.min(speed, 5.6) * 0.014);
         pitch = 0.25 * Math.sin(progress * Math.PI * 2) * smooth(speed / 1.5 + lunge);
-        if (progress === 1) {
+        if (forcedFoot || progress === 1) {
           leg.anchor.copy(leg.position);
           leg.stepDuration = 0;
         }
@@ -533,24 +555,34 @@ const Athlete = (() => {
       counter * 0.15, 0.83 + counter * 0.13, 0.25, 1.26, -2.33, -0.23, 0.70 - counter * 0.22,
     ];
     const progress = 1 - entity.swingTimer / entity.swingDuration;
-    const swing = swings[entity.swingType] || swings.CLEAR;
+    const low = entity.swingType === 'DROP' || entity.swingType === 'LIFT';
+    const overhead = ['SMASH', 'CLEAR', 'OVERHEAD_DROP'].includes(entity.swingType);
+    let swing = swings[entity.swingType] || swings.CLEAR;
+    if (entity.swingBackhand) {
+      if (overhead) swing = swings.BACKHAND_OVERHEAD;
+      else if (low || entity.swingType === 'SERVE') swing = swings.BACKHAND_UNDERARM;
+      else swing = swings.BACKHAND;
+    }
     const active = entity.swingTimer > 0;
     const windUp = active ? smooth((progress - (entity.swingStart ?? 0)) / 0.15) : 0;
     const desired = active ? blendSwing(ready, swing, progress) : ready;
     const [lean, turn, shoulder, spread, elbow, wrist, roll, offArm] =
       desired.map((value, i) => mix(ready[i], value, windUp));
     const contact = active ? Math.sin(progress * Math.PI) ** 2 * windUp : 0;
-    const low = entity.swingType === 'DROP' || entity.swingType === 'LIFT';
-    const overhead = ['SMASH', 'CLEAR', 'OVERHEAD_DROP'].includes(entity.swingType);
     const recovery = entity.grounded ? smooth(entity.returnRecovery ?? 0) : 0;
-    const lunge = entity.grounded ? Math.max(contact * (low ? 1 : 0.24), recovery) : 0;
+    const reaching = entity.grounded && entity.returnStepPhase > 0;
+    const extended = entity.returnSteps === 2;
+    const lunge = entity.grounded ? Math.max(contact * (low ? 1 : 0.24), recovery, reaching ? 0.40 : 0) : 0;
     const reachX = clamp(entity.strokeReachX ?? 0, -0.75, 0.75);
-    const reachZ = clamp(entity.strokeReachZ ?? -0.55, -0.83, recovery > 0 ? 0.65 : -0.18);
+    const reachZ = clamp(entity.strokeReachZ ?? -0.55, -0.83, recovery > 0 || reaching ? 0.65 : -0.18);
     const flight = entity.grounded ? 0 : smooth(entity.y / 0.46);
+    const tilt = recovery * (extended ? 0.57 : 0.41);
     const pelvisY = 0.849 + 0.005 * Math.sin(entity.animTime * 3.5)
-      - moving * 0.044 - prepare * 0.105 - entity.landSquash * 0.56 - 0.139 * lunge - 0.062 * recovery + 0.035 * flight;
+      - moving * 0.044 - prepare * 0.105 - entity.landSquash * 0.56 - 0.139 * lunge
+      - (extended ? 0.155 : 0.095) * recovery + 0.035 * flight;
     rig.root.position.set(entity.x, entity.y, entity.z);
-    rig.pelvis.position.set(counter * 0.035 + lunge * reachX * 0.19, pelvisY, lunge * reachZ * 0.17);
+    rig.pelvis.position.set(counter * 0.035 + (lunge * 0.19 + tilt * 0.15) * reachX,
+      pelvisY, (lunge * 0.17 + tilt * 0.12) * reachZ);
 
     const aimX = clamp((shuttle.x - entity.x) * facing, -1.35, 1.35);
     const aimZ = Math.max(0.45, (entity.z - shuttle.z) * facing);
@@ -558,15 +590,15 @@ const Athlete = (() => {
     const strokeHeight = clamp((entity.strokeReachY ?? 1.55) - (overhead ? 2.04 : 1.04), -0.58, 0.72);
     const wristFlex = Math.sin(wrist + Math.PI / 2) * 0.44;
 
-    rig.torso.rotation.set(lean - prepare * 0.23 + flight * (entity.vy > 0 ? 0.13 : -0.04) + recovery * reachZ * 0.30,
-      turn + gaze * 0.19, sideLean - (contact * 0.11 + recovery * 0.30) * reachX);
+    rig.torso.rotation.set(lean - prepare * 0.23 + flight * (entity.vy > 0 ? 0.13 : -0.04) + tilt * reachZ,
+      turn + gaze * 0.19, sideLean - (contact * 0.11 + tilt) * reachX);
     rig.head.rotation.set(clamp((shuttle.y - entity.y - 1.58) * 0.28 - lean * 0.54, -0.37, 0.47),
       gaze * 0.68 - turn * 0.36, -sideLean * 0.64);
     rig.right.upper.rotation.set(shoulder + contact * strokeHeight * 0.34,
       -contact * reachX * 0.44, spread + contact * reachX * 0.30);
     rig.right.hinge.rotation.x = elbow;
     rig.right.hand.rotation.set(wristFlex, contact * roll * 0.24, 0);
-    rig.left.upper.rotation.set(offArm - prepare * 0.24 + flight * 0.26, 0.14, -0.34 - lunge * 0.40);
+    rig.left.upper.rotation.set(offArm - prepare * 0.24 + flight * 0.26, 0.14, -0.34 - lunge * 0.40 - tilt * 0.48);
     rig.left.hinge.rotation.x = 1.03 + 0.20 * (1 - contact);
     rig.racket.rotation.set(wrist - wristFlex, 0.20 + contact * (entity.swingAim || 0) * 0.34, roll);
 

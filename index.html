@@ -309,9 +309,9 @@
         画面の左半分を押したまま、動きたい方向へずらします。左半分をすばやく2回タップするとジャンプします。
         <span class="keyboard-only">矢印キーまたはＷ・Ａ・Ｓ・Ｄキーでも移動でき、スペースキーでジャンプできます。</span>
         画面の右半分をなぞって指やマウスボタンを離すと打てます。
-        線の終点を左右にずらすとコースを狙えます。
+        線を右寄りに描くとフォア、左寄りに描くとバックで打ちます。球が届かないときもラケットを振れます。
       </p>
-      <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。足元の輪が緑なら返球でき、オレンジなら踏み込んで届きます。</p>
+      <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。足元の輪が緑ならその場で返球でき、オレンジなら2歩まで踏み込んで届きます。</p>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
         <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く速く上へ。線を少し傾けて左右を狙えます。</dd></div>
         <div><dt class="font-bold text-rose-300">スマッシュ</dt><dd>肩より高い打点で、狙いたい側に少し傾けて長く速く上へ。</dd></div>
@@ -516,9 +516,11 @@
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
-    const SMASH_SPEED_FACTOR = 0.91;
-    const RETURN_STEP_LIMIT = 0.43;
-    const RETURN_RECOVERY_TIME = 0.60;
+    const SMASH_SPEED_FACTOR = 0.728;
+    const RETURN_STEP_LENGTH = 0.43;
+    const EXTENDED_RETURN_LEAD = 0.18;
+    const RETURN_RECOVERY_TIME = 0.75;
+    const EXTENDED_RETURN_RECOVERY_TIME = 1.05;
     const JUMP_SPEED = 4.65;
     const JUMP_GRAVITY = 14.5;
     const CPU_JUMP_LEAD = 0.23;
@@ -1417,9 +1419,13 @@
     }
 
     function practiceStroke(stroke) {
-      if (state.shuttle.active || practiceDelay > 0) return;
+      if (state.shuttle.active || practiceDelay > 0) {
+        swingInAir(state.player, stroke);
+        return;
+      }
       const lesson = ShotPractice.lessons[practiceIndex];
       if (stroke.type !== lesson.type) {
+        swingInAir(state.player, stroke);
         practiceResult.textContent = `今の線は${Strokes.shots[stroke.type].label}。見本と比べてもう一度。`;
         return;
       }
@@ -1681,7 +1687,11 @@
     if ('ResizeObserver' in window) new ResizeObserver(scheduleCourtResize).observe(gameContainer);
     resizeCourt();
 
-    function beginSwing(entity, animation, aim, contact = state.shuttle) {
+    function choosesBackhand(aim, reachX = 0) {
+      return Math.abs(aim) >= 0.055 ? aim < 0 : reachX < -0.36;
+    }
+
+    function beginSwing(entity, animation, aim, contact = state.shuttle, returnLead = SWING_CONTACT_LEAD) {
       const facing = team('PLAYER').includes(entity) ? 1 : -1;
       entity.strokeReachX = (contact.x - entity.x) * facing;
       entity.strokeReachY = contact.y - entity.y;
@@ -1689,35 +1699,52 @@
       entity.swingShort = animation === 'DROP';
       if (animation === 'DROP' && entity.strokeReachY > 1.70) animation = 'OVERHEAD_DROP';
       if (animation === 'CLEAR' && entity.strokeReachY < 1.35) animation = 'LIFT';
-      if (['DROP', 'DRIVE'].includes(animation) && entity.strokeReachX < -0.36) animation = 'BACKHAND';
+      entity.swingBackhand = choosesBackhand(aim, entity.strokeReachX);
       entity.swingType = animation;
       entity.swingAim = aim;
       entity.swingDuration = animation === 'SMASH' ? 0.41 : 0.43;
       const contactPhase = animation === 'SERVE' ? 0.55 : 0.52;
-      const anticipation = animation === 'SERVE' ? 0.17 : SWING_CONTACT_LEAD;
+      const anticipation = animation === 'SERVE' ? 0.17 : returnLead;
       entity.swingStart = contactPhase - anticipation / entity.swingDuration;
       entity.swingTimer = entity.swingDuration * (1 - entity.swingStart);
       return anticipation;
     }
 
+    function swingInAir(entity, stroke) {
+      const facing = team('PLAYER').includes(entity) ? 1 : -1;
+      const animation = Strokes.shots[stroke.type].animation;
+      const height = ['SMASH', 'CLEAR'].includes(animation) ? 2.15 : animation === 'DRIVE' ? 1.55 : 0.95;
+      beginSwing(entity, animation, stroke.aim, {
+        x: entity.x + (choosesBackhand(stroke.aim) ? -0.55 : 0.55) * facing,
+        y: entity.y + height,
+        z: entity.z - 0.65 * facing,
+      });
+      networkSendAt = 0;
+    }
+
     function queueStroke(stroke) {
-      if (state.pendingHit || ['MOVE', 'JUMP', 'INTRO_FLIGHT'].includes(tutorialStep)) return;
+      if (state.pendingHit && (state.pendingHit.player ?? state.player) === state.player) return;
       if (tutorialStep === 'SHOTS') {
         practiceStroke(stroke);
         return;
       }
-      if (friendLink.role === 'guest') friendLink.send({ kind: 'shot', ...stroke });
+      if (['MOVE', 'JUMP', 'INTRO_FLIGHT'].includes(tutorialStep)) swingInAir(state.player, stroke);
+      else if (friendLink.role === 'guest') friendLink.send({ kind: 'shot', ...stroke });
       else queueEntityStroke(stroke, state.player, 'PLAYER');
     }
 
     function queueEntityStroke(stroke, player, side) {
-      if (state.pendingHit) return;
-      if (state.phase === 'SERVE_WAIT' && state.server === side && serverActor() === player) {
-        if (inMatch() && !player.grounded) return;
+      if (state.pendingHit && (state.pendingHit.player ?? state.player) === player) return;
+      if (!state.pendingHit && state.phase === 'SERVE_WAIT' && state.server === side &&
+          serverActor() === player && (!inMatch() || player.grounded)) {
         state.pendingHit = { stroke, player, side, timer: beginSwing(player, 'SERVE', stroke.aim), serve: true };
-      } else if (state.phase === 'RALLY' && state.lastHitter !== side && canTakeServe(player)) {
-        state.queuedStroke = { stroke, player, side, timer: RECEIVE_BUFFER };
+        return;
       }
+      if (!state.pendingHit && state.phase === 'RALLY' && state.lastHitter !== side && canTakeServe(player)) {
+        state.queuedStroke = { stroke, player, side, timer: RECEIVE_BUFFER };
+        if (beginQueuedReturn()) return;
+      }
+      swingInAir(player, stroke);
     }
 
     function canReceive(player, facing, reach = RACKET_REACH, shuttle = state.shuttle) {
@@ -1735,7 +1762,7 @@
       const behind = dz * facing;
       const reachFraction = 1 - (reach - 0.08) / Math.max(0.001, Math.hypot(dx * 1.12, dz));
       const turnFraction = behind > 0.57 ? 1 - 0.46 / behind : 0;
-      const fraction = Math.min(RETURN_STEP_LIMIT / Math.max(0.001, Math.hypot(dx, dz)), Math.max(reachFraction, turnFraction));
+      const fraction = Math.min(RETURN_STEP_LENGTH * 2 / Math.max(0.001, Math.hypot(dx, dz)), Math.max(reachFraction, turnFraction));
       if (fraction <= 0) return null;
 
       const human = isHuman(entity);
@@ -1745,25 +1772,61 @@
         z: THREE.MathUtils.clamp((entity.z + dz * fraction) * facing,
           human ? 0.85 : 0.96, HALF_L + (human ? 0.4 : -0.10)) * facing,
       };
+      step.count = Math.hypot(step.x - entity.x, step.z - entity.z) > RETURN_STEP_LENGTH ? 2 : 1;
       return canReceive({ ...step, y: entity.y }, facing, reach, contact) ? step : null;
+    }
+
+    function planReturn(entity, facing, reach, contact, inReach) {
+      if (inReach) return { contact, lead: SWING_CONTACT_LEAD, step: null };
+      const step = getReturnStep(entity, facing, reach, contact);
+      if (step?.count === 2) {
+        const later = shuttlePosition(EXTENDED_RETURN_LEAD);
+        if (canReceive(entity, facing, reach, later)) return { contact: later, lead: EXTENDED_RETURN_LEAD, step: null };
+        const extended = getReturnStep(entity, facing, reach, later);
+        if (extended) return { contact: later, lead: EXTENDED_RETURN_LEAD, step: extended };
+      }
+      return step ? { contact, lead: SWING_CONTACT_LEAD, step } : null;
+    }
+
+    function beginReturnSwing(entity, animation, aim, plan) {
+      const { contact, lead, step } = plan;
+      if (step) {
+        entity.returnSteps = step.count;
+        entity.returnStep = { ...step, startX: entity.x, startZ: entity.z, duration: lead };
+      }
+      return beginSwing(entity, animation, aim, contact, lead);
     }
 
     function advanceReturnStep(entity, time, dt) {
       const step = entity.returnStep;
       if (!step) return;
-      const fraction = Math.min(1, dt / time);
-      entity.x = THREE.MathUtils.lerp(entity.x, step.x, fraction);
-      entity.z = THREE.MathUtils.lerp(entity.z, step.z, fraction);
+      const phase = (1 - Math.max(0, time - dt) / step.duration) * step.count;
+      const planted = Math.floor(phase);
+      const fraction = (planted + THREE.MathUtils.smoothstep(phase - planted, 0, 1)) / step.count;
+      entity.x = THREE.MathUtils.lerp(step.startX, step.x, fraction);
+      entity.z = THREE.MathUtils.lerp(step.startZ, step.z, fraction);
       entity.vx = entity.vz = 0;
+      entity.returnStepPhase = phase;
       if (fraction === 1) {
         entity.returnStep = null;
+        entity.returnStepPhase = 0;
         entity.returnRecovery = 1;
       }
     }
 
     function advanceReturnRecovery(entity, dt) {
-      entity.returnRecovery = Math.max(0, (entity.returnRecovery ?? 0) - dt / RETURN_RECOVERY_TIME);
-      return 1 - 0.8 * THREE.MathUtils.smoothstep(entity.returnRecovery, 0, 1);
+      const extended = entity.returnSteps === 2;
+      const duration = extended ? EXTENDED_RETURN_RECOVERY_TIME : RETURN_RECOVERY_TIME;
+      entity.returnRecovery = Math.max(0, (entity.returnRecovery ?? 0) - dt / duration);
+      return 1 - (extended ? 0.92 : 0.84) * THREE.MathUtils.smoothstep(entity.returnRecovery, 0, 1);
+    }
+
+    function clearReturnMotion(entity) {
+      entity.returnTimer = 0;
+      entity.returnStep = null;
+      entity.returnSteps = 0;
+      entity.returnStepPhase = 0;
+      entity.returnRecovery = 0;
     }
 
     function selectContactStroke(stroke, shuttleY, player) {
@@ -1776,24 +1839,30 @@
       return stroke;
     }
 
+    function beginQueuedReturn() {
+      const { player, side, stroke: requested } = state.queuedStroke;
+      if (state.phase !== 'RALLY' || state.lastHitter === side) {
+        state.queuedStroke = null;
+        return false;
+      }
+      const facing = MatchRules.facing(side);
+      const contact = shuttlePosition(SWING_CONTACT_LEAD);
+      const plan = canTakeServe(player)
+        ? planReturn(player, facing, RACKET_REACH, contact, canReceive(player, facing, RACKET_REACH, contact)) : null;
+      if (!plan) return false;
+      const stroke = selectContactStroke(requested, plan.contact.y, player);
+      const animation = Strokes.shots[stroke.type].animation;
+      state.pendingHit = { stroke, player, side, requestedType: requested.type,
+        timer: beginReturnSwing(player, animation, stroke.aim, plan) };
+      state.queuedStroke = null;
+      return true;
+    }
+
     function updatePlayerHit(dt) {
-      if (state.queuedStroke) {
-        const queued = state.queuedStroke;
+      const queued = state.queuedStroke;
+      if (queued && !state.pendingHit && !beginQueuedReturn() && state.queuedStroke === queued) {
         queued.timer -= dt;
-        const contactSoon = shuttlePosition(SWING_CONTACT_LEAD);
-        const { player, side } = queued;
-        const facing = MatchRules.facing(side);
-        const receiving = canTakeServe(player);
-        const inReach = receiving && canReceive(player, facing, RACKET_REACH, contactSoon);
-        const step = receiving && !inReach ? getReturnStep(player, facing, RACKET_REACH, contactSoon) : null;
-        if (inReach || step) {
-          const stroke = selectContactStroke(queued.stroke, contactSoon.y, player);
-          const animation = Strokes.shots[stroke.type].animation;
-          player.returnStep = step;
-          state.pendingHit = { stroke, player, side, requestedType: queued.stroke.type,
-            timer: beginSwing(player, animation, stroke.aim, contactSoon) };
-          state.queuedStroke = null;
-        } else if (queued.timer <= 0) {
+        if (queued.timer <= 0) {
           state.queuedStroke = null;
           if (queued.player === state.player) setStatus('落下地点に近づき、届くところでなぞって返球');
         }
@@ -1851,7 +1920,8 @@
       const direction = Math.abs(target.aim) < 0.12 ? '中央' : target.aim < 0 ? '左' : '右';
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
-      showShot(shotLabel, `${direction}・時速${speed}キロ${adjustment}`, shot.color);
+      const hand = player.swingBackhand ? 'バック' : 'フォア';
+      showShot(shotLabel, `${hand}・${direction}・時速${speed}キロ${adjustment}`, shot.color);
       setStatus(player === state.player && player.returnRecovery > 0 ? '踏み込みで返球。次の打球に備える' : '相手の返球に備える');
       sound.playHit(stroke.power, smash);
       updateHUD();
@@ -1933,9 +2003,7 @@
       state.pointTimer = 1.1;
       state.pointReason = null;
       for (const entity of [...team('PLAYER'), ...team('CPU')]) {
-        entity.returnTimer = 0;
-        entity.returnStep = null;
-        entity.returnRecovery = 0;
+        clearReturnMotion(entity);
         entity.reactionRemaining = 0;
         entity.jumpAttemptRally = 0;
         entity.serving = false;
@@ -1965,11 +2033,7 @@
       const previousServer = state.server;
       state.pendingHit = null;
       state.queuedStroke = null;
-      for (const entity of [...team('PLAYER'), ...team('CPU')]) {
-        entity.returnStep = null;
-        entity.returnRecovery = 0;
-        entity.returnTimer = 0;
-      }
+      for (const entity of [...team('PLAYER'), ...team('CPU')]) clearReturnMotion(entity);
       state.shuttle.active = false;
       state.service = null;
       state.server = winner;
@@ -2046,15 +2110,13 @@
           considerComputerJump(entity, facing, reach, level);
           const contact = shuttlePosition(SWING_CONTACT_LEAD);
           const hitter = { x: entity.x, z: entity.z, y: jumpHeight(entity.y, entity.vy, SWING_CONTACT_LEAD) };
-          const inReach = canReceive(hitter, facing, reach * 0.91, contact);
-          const step = inReach ? null : getReturnStep(entity, facing, reach, contact);
-          if (inReach || step) {
-            const height = contact.y - hitter.y;
-            const minSmashHeight = entity.grounded ? 2.08 + Math.max(0, Math.abs(contact.z) - 2.3) * 0.115 : 2.08;
+          const plan = planReturn(entity, facing, reach, contact, canReceive(hitter, facing, reach * 0.91, contact));
+          if (plan) {
+            const height = plan.contact.y - hitter.y;
+            const minSmashHeight = entity.grounded ? 2.08 + Math.max(0, Math.abs(plan.contact.z) - 2.3) * 0.115 : 2.08;
             const attack = height >= minSmashHeight && (!entity.grounded || Math.random() < level.attack);
             const type = attack ? 'SMASH' : height < 1.52 ? 'LIFT' : Math.random() < level.dropChance ? 'DROP' : 'CLEAR';
-            entity.returnStep = step;
-            entity.returnTimer = beginSwing(entity, type, 0, contact);
+            entity.returnTimer = beginReturnSwing(entity, type, 0, plan);
           }
         }
         if (entity.returnTimer > 0) {

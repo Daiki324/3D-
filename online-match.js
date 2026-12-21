@@ -26,7 +26,8 @@ const FriendMatch = (() => {
   function packActor(actor) {
     const values = Object.fromEntries(keys.map(key => [key, actor[key] ?? 0]));
     return { ...values, grounded: actor.grounded, swingType: actor.swingType,
-      returnRecovery: actor.returnRecovery ?? 0 };
+      returnRecovery: actor.returnRecovery ?? 0, returnSteps: actor.returnSteps ?? 0,
+      returnStepPhase: actor.returnStepPhase ?? 0, swingBackhand: actor.swingBackhand === true };
   }
 
   function pack(state, shot, status) {
@@ -49,6 +50,9 @@ const FriendMatch = (() => {
   function actorValid(actor) {
     return actor && keys.every(key => finite(actor[key], 200)) &&
       (actor.returnRecovery === undefined || (finite(actor.returnRecovery, 1) && actor.returnRecovery >= 0)) &&
+      [0, 1, 2].includes(actor.returnSteps ?? 0) &&
+      (actor.returnStepPhase === undefined || (finite(actor.returnStepPhase, 2) && actor.returnStepPhase >= 0 && actor.returnStepPhase < 2)) &&
+      (actor.swingBackhand === undefined || typeof actor.swingBackhand === 'boolean') &&
       actor.swingDuration > 0 && swings.has(actor.swingType) && typeof actor.grounded === 'boolean';
   }
 
