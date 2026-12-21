@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>AERO-SHUTTLE 3D — TPS Gesture Badminton</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./utilities.css">
+  <script src="./vendor/three.min.js"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -22,7 +21,7 @@
       height: 100%;
       overflow: hidden;
       background-color: #07090d;
-      font-family: 'Inter', sans-serif;
+      font-family: system-ui, sans-serif;
       color: #f8fafc;
       touch-action: none;
     }
@@ -128,12 +127,23 @@
       cursor: crosshair;
     }
 
+    @media (orientation: landscape) and (max-height: 520px) {
+      #draw-pad-wrapper { max-width: min(32vw, 265px); }
+      #jump-btn-right { width: 3.35rem; height: 3.35rem; }
+    }
+
+    .keyboard-move-label { display: none; }
+    @media (pointer: fine) {
+      .keyboard-move-label { display: inline; }
+      .touch-move-label { display: none; }
+    }
+
     /* Floating Shot Badge Animation */
     @keyframes badgePop {
-      0% { opacity: 0; transform: translate(-50%, 16px) scale(0.8); }
-      18% { opacity: 1; transform: translate(-50%, -6px) scale(1.06); }
-      80% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
-      100% { opacity: 0; transform: translate(-50%, -32px) scale(0.94); }
+      0% { opacity: 0; transform: translateY(16px) scale(0.8); }
+      18% { opacity: 1; transform: translateY(-6px) scale(1.06); }
+      80% { opacity: 1; transform: translateY(-14px) scale(1); }
+      100% { opacity: 0; transform: translateY(-32px) scale(0.94); }
     }
 
     .shot-badge-anim {
@@ -210,7 +220,8 @@
     <div id="joystick-touch-area">
       <div class="pointer-events-none fixed bottom-5 left-5 flex items-center gap-2 px-3 py-1.5 rounded-full glass-dark text-[10px] font-bold tracking-widest text-sky-300/75 uppercase">
         <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
-        <span>Touch anywhere left to move</span>
+        <span class="touch-move-label">Touch anywhere left to move</span>
+        <span class="keyboard-move-label">WASD / arrows to move · Space to jump</span>
       </div>
     </div>
     <div id="joystick-base">
@@ -237,8 +248,8 @@
             <div class="flex items-center gap-1.5"><span class="text-rose-400 font-bold">↑</span><span>Fast = Smash</span></div>
             <div class="flex items-center gap-1.5"><span class="text-sky-400 font-bold">⌒</span><span>Curve = Clear/Lob</span></div>
             <div class="flex items-center gap-1.5"><span class="text-yellow-300 font-bold">→</span><span>Flat = Drive</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-violet-300 font-bold">⤹</span><span>Diag = Cut</span></div>
-            <div class="flex items-center gap-1.5"><span class="text-emerald-400 font-bold">·</span><span>Short = Hairpin</span></div>
+            <div class="flex items-center gap-1.5"><span class="text-violet-300 font-bold">⤹</span><span>Slow curve = Cut</span></div>
+            <div class="flex items-center gap-1.5"><span class="text-emerald-400 font-bold">·</span><span>Short ↑ = Hairpin</span></div>
           </div>
         </div>
         <!-- Glowing Trail Canvas -->
@@ -252,46 +263,46 @@
         <div class="flex items-center justify-between mb-4">
           <div>
             <h2 class="text-lg sm:text-xl font-black tracking-tight text-white">9 BADMINTON STROKES</h2>
-            <p class="text-[11px] text-slate-400">Draw on the right pad to control shot type, angle &amp; power.</p>
+            <p class="text-[11px] text-slate-400">The line picks the shot. Finish left or right to aim, and swipe faster for more power.</p>
           </div>
           <button id="btn-close-guide" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center transition">✕</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25">
             <div class="font-black text-amber-300">1. JUMPING SMASH</div>
-            <div class="text-slate-300 mt-0.5">Jump + fast long straight forward/down stroke. Steepest &amp; fastest attack.</div>
+            <div class="text-slate-300 mt-0.5">Jump and draw a fast, long upward line. Strike while the shuttle is high.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25">
             <div class="font-black text-rose-300">2. SMASH</div>
-            <div class="text-slate-300 mt-0.5">Fast medium-long straight forward/up stroke. High-speed downward drive.</div>
+            <div class="text-slate-300 mt-0.5">Draw a fast, long upward line. Use it when the shuttle is above shoulder height.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-orange-500/10 border border-orange-400/25">
             <div class="font-black text-orange-300">3. HALF SMASH</div>
-            <div class="text-slate-300 mt-0.5">Medium-speed straight forward stroke. Controlled angled attack.</div>
+            <div class="text-slate-300 mt-0.5">Draw a long upward line at medium speed.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-yellow-500/10 border border-yellow-400/25">
             <div class="font-black text-yellow-300">4. DRIVE</div>
-            <div class="text-slate-300 mt-0.5">Fast horizontal straight stroke (left/right). Flat bullet over the net.</div>
+            <div class="text-slate-300 mt-0.5">Draw a quick horizontal line toward the side you want to hit.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-400/25">
             <div class="font-black text-sky-300">5. HIGH CLEAR</div>
-            <div class="text-slate-300 mt-0.5">Fast/medium long curved stroke bottom-to-top. Deep high arc to backcourt.</div>
+            <div class="text-slate-300 mt-0.5">Draw a long upward arc ending nearly above its start.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-400/25">
             <div class="font-black text-cyan-300">6. LOB / UNDERHAND</div>
-            <div class="text-slate-300 mt-0.5">Medium-long sweeping curve bottom to upper-left/right. Defensive lift.</div>
+            <div class="text-slate-300 mt-0.5">Draw a quick or long upward curve toward either side.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-violet-500/10 border border-violet-400/25">
             <div class="font-black text-violet-300">7. CUT / SLICE</div>
-            <div class="text-slate-300 mt-0.5">Slow/medium curved diagonal stroke. Drops sharply toward side/front court.</div>
+            <div class="text-slate-300 mt-0.5">Draw a short, slow upward curve toward either side.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-teal-500/10 border border-teal-400/25">
             <div class="font-black text-teal-300">8. DROP</div>
-            <div class="text-slate-300 mt-0.5">Slow short-to-medium straight forward stroke. Soft touch over the net.</div>
+            <div class="text-slate-300 mt-0.5">Draw a slow, medium upward line for a soft shot.</div>
           </div>
           <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 sm:col-span-2">
             <div class="font-black text-emerald-300">9. HAIRPIN</div>
-            <div class="text-slate-300 mt-0.5">Slow very short upward stroke. Ultra-tight tumble falling right behind the net.</div>
+            <div class="text-slate-300 mt-0.5">Near the net, draw a very short, slow upward line.</div>
           </div>
         </div>
       </div>
@@ -303,10 +314,13 @@
     </div>
   </div>
 
+  <script src="./athlete-heads.js"></script>
+  <script src="./athlete.js"></script>
+  <script src="./strokes.js"></script>
   <script>
     /**
-     * AERO-SHUTTLE 3D — Single-file TPS Gesture Badminton Prototype
-     * Built with Three.js (CDN) + Web Audio API + Canvas 2D Gesture Pad
+     * AERO-SHUTTLE 3D — TPS Gesture Badminton
+     * Built with Three.js + Web Audio API + Canvas 2D Gesture Pad
      */
 
     // =========================================================================
@@ -434,7 +448,10 @@
     const HALF_L = COURT_L / 2;
     const NET_H = 1.55;
     const GRAVITY = 9.81;
-    const SHUTTLE_DRAG = 0.26; // Badminton shuttlecock characteristic deceleration
+    const SHUTTLE_DRAG = 0.26;
+    const SHUTTLE_FLOOR = 0.065;
+    const RACKET_REACH = 1.52;
+    const RECEIVE_BUFFER = 0.24;
 
     const state = {
       playerScore: 0,
@@ -445,6 +462,8 @@
       lastHitter: null,
       pointTimer: 0,
       cameraShake: 0,
+      queuedStroke: null,
+      pendingHit: null,
 
       // Player physics
       player: {
@@ -552,7 +571,7 @@
     scene.fog = new THREE.FogExp2('#07090e', 0.028);
 
     const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 3.85, 10.6);
+    camera.position.set(0, 3.5, 9.5);
     camera.lookAt(0, 0.85, -1.5);
 
     // Arena Lighting
@@ -759,240 +778,17 @@
     }
     const racketStringTex = createRacketStringTexture();
 
-    /**
-     * Realistic Articulated 3D Humanoid Athlete Builder
-     * Hierarchical rig:
-     *   root -> pelvis -> torso -> neck -> head (hair, ears, headband)
-     *                  -> left/right shoulder -> upperArm -> elbow -> forearm (wristband) -> hand -> racket
-     *                  -> left/right hip -> thigh -> knee -> shin (sock) -> shoe
-     */
-    function createCharacter(uniform, isPlayer = true) {
-      const root = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: uniform.skin, roughness: 0.58, metalness: 0.02 });
-      const jerseyMat = new THREE.MeshStandardMaterial({ color: uniform.jersey, roughness: 0.45, metalness: 0.08 });
-      const accentMat = new THREE.MeshStandardMaterial({ color: uniform.accent, roughness: 0.35, metalness: 0.12 });
-      const shortsMat = new THREE.MeshStandardMaterial({ color: uniform.shorts, roughness: 0.58, metalness: 0.05 });
-      const sockMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.7 });
-      const shoeMat = new THREE.MeshStandardMaterial({ color: uniform.shoe, roughness: 0.42, metalness: 0.1 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: uniform.hair, roughness: 0.75, metalness: 0.05 });
-
-      // Pelvis / Hips (center of body bounce)
-      const pelvis = new THREE.Group();
-      pelvis.position.y = 0.88;
-      root.add(pelvis);
-
-      const hipBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.155, 0.18, 14), shortsMat);
-      hipBlock.scale.set(1.18, 1, 0.82);
-      hipBlock.castShadow = true;
-      pelvis.add(hipBlock);
-
-      // Torso pivot (for lean & twist during swings)
-      const torsoPivot = new THREE.Group();
-      torsoPivot.position.y = 0.08;
-      pelvis.add(torsoPivot);
-
-      // Athletic tapered chest / jersey
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.155, 0.52, 16), jerseyMat);
-      torso.scale.set(1.15, 1, 0.76);
-      torso.position.y = 0.27;
-      torso.castShadow = true;
-      torsoPivot.add(torso);
-
-      // Shoulder stripe accent on jersey
-      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.214, 0.195, 0.09, 16), accentMat);
-      stripe.scale.set(1.155, 1, 0.77);
-      stripe.position.y = 0.43;
-      torsoPivot.add(stripe);
-
-      // Vertical jersey side stripes
-      [-0.2, 0.2].forEach((sx) => {
-        const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.42, 0.09), accentMat);
-        s.position.set(sx, 0.26, 0);
-        torsoPivot.add(s);
-      });
-
-      // Collar
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 18), accentMat);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.y = 0.53;
-      torsoPivot.add(collar);
-
-      // Neck & Head
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.11, 12), skinMat);
-      neck.position.y = 0.57;
-      torsoPivot.add(neck);
-
-      const headGroup = new THREE.Group();
-      headGroup.position.y = 0.72;
-      torsoPivot.add(headGroup);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 18), skinMat);
-      head.scale.set(0.92, 1.08, 0.96);
-      head.castShadow = true;
-      headGroup.add(head);
-
-      // Ears
-      [-0.125, 0.125].forEach((ex) => {
-        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), skinMat);
-        ear.position.set(ex, -0.01, 0);
-        headGroup.add(ear);
-      });
-
-      // Stylized hair cap
-      const hairCap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.142, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
-        hairMat
-      );
-      hairCap.scale.set(0.94, 1.06, 0.98);
-      hairCap.position.set(0, 0.018, 0.01);
-      hairCap.castShadow = true;
-      headGroup.add(hairCap);
-
-      // Athletic Headband
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.038, 18), accentMat);
-      band.scale.set(0.96, 1, 1.0);
-      band.position.y = 0.045;
-      headGroup.add(band);
-
-      // Helper to build articulated arms
-      function buildArm(side) {
-        const shoulderPivot = new THREE.Group();
-        shoulderPivot.position.set(side * 0.255, 0.47, 0);
-        torsoPivot.add(shoulderPivot);
-
-        // Sleeve cap
-        const sleeve = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), jerseyMat);
-        shoulderPivot.add(sleeve);
-
-        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.26, 10), skinMat);
-        upperArm.position.y = -0.14;
-        upperArm.castShadow = true;
-        shoulderPivot.add(upperArm);
-
-        const elbowPivot = new THREE.Group();
-        elbowPivot.position.y = -0.27;
-        shoulderPivot.add(elbowPivot);
-
-        const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
-        elbowPivot.add(elbowJoint);
-
-        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.24, 10), skinMat);
-        forearm.position.y = -0.12;
-        forearm.castShadow = true;
-        elbowPivot.add(forearm);
-
-        // Wristband
-        const wristband = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.036, 0.042, 12), accentMat);
-        wristband.position.y = -0.21;
-        elbowPivot.add(wristband);
-
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), skinMat);
-        hand.scale.set(0.9, 1.15, 0.72);
-        hand.position.y = -0.26;
-        elbowPivot.add(hand);
-
-        return { shoulderPivot, elbowPivot, hand };
-      }
-
-      const rightArm = buildArm(1);
-      const leftArm = buildArm(-1);
-
-      // Detailed 3D Badminton Racket mounted on Right Hand
-      const racket = new THREE.Group();
-      racket.position.set(0, -0.02, -0.02);
-      racket.rotation.x = -Math.PI * 0.42;
-
-      const grip = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.015, 0.016, 0.16, 10),
-        new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 })
-      );
-      grip.position.y = 0.05;
-      racket.add(grip);
-
-      const shaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.008, 0.009, 0.34, 8),
-        new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.75, roughness: 0.2 })
-      );
-      shaft.position.y = 0.28;
-      racket.add(shaft);
-
-      const frameHead = new THREE.Mesh(
-        new THREE.TorusGeometry(0.135, 0.012, 10, 28),
-        new THREE.MeshStandardMaterial({ color: uniform.accent, emissive: uniform.accent, emissiveIntensity: 0.22, metalness: 0.5, roughness: 0.25 })
-      );
-      frameHead.scale.set(0.84, 1.18, 1);
-      frameHead.position.y = 0.6;
-      racket.add(frameHead);
-
-      const strings = new THREE.Mesh(
-        new THREE.CircleGeometry(0.128, 20),
-        new THREE.MeshBasicMaterial({ map: racketStringTex, transparent: true, side: THREE.DoubleSide })
-      );
-      strings.scale.set(0.84, 1.18, 1);
-      strings.position.y = 0.6;
-      racket.add(strings);
-
-      rightArm.hand.add(racket);
-
-      // Helper to build articulated legs
-      function buildLeg(side) {
-        const hipPivot = new THREE.Group();
-        hipPivot.position.set(side * 0.115, -0.06, 0);
-        pelvis.add(hipPivot);
-
-        // Shorts leg cuff
-        const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.082, 0.2, 12), shortsMat);
-        shortLeg.position.y = -0.1;
-        shortLeg.castShadow = true;
-        hipPivot.add(shortLeg);
-
-        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.38, 12), skinMat);
-        thigh.position.y = -0.22;
-        thigh.castShadow = true;
-        hipPivot.add(thigh);
-
-        const kneePivot = new THREE.Group();
-        kneePivot.position.y = -0.41;
-        hipPivot.add(kneePivot);
-
-        const knee = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat);
-        kneePivot.add(knee);
-
-        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.04, 0.36, 12), skinMat);
-        shin.position.y = -0.18;
-        shin.castShadow = true;
-        kneePivot.add(shin);
-
-        // Athletic sock
-        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.039, 0.14, 12), sockMat);
-        sock.position.y = -0.31;
-        kneePivot.add(sock);
-
-        // Detailed Badminton Shoe
-        const shoe = new THREE.Group();
-        shoe.position.set(0, -0.41, -0.055);
-        const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.065, 0.22), shoeMat);
-        shoeUpper.castShadow = true;
-        const shoeSole = new THREE.Mesh(
-          new THREE.BoxGeometry(0.102, 0.022, 0.23),
-          new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 })
-        );
-        shoeSole.position.y = -0.032;
-        shoe.add(shoeUpper, shoeSole);
-        kneePivot.add(shoe);
-
-        return { hipPivot, kneePivot };
-      }
-
-      const rightLeg = buildLeg(1);
-      const leftLeg = buildLeg(-1);
+    function createCharacter(uniform, isPlayer) {
+      const profile = isPlayer ? ATHLETE_HEADS.player : ATHLETE_HEADS.cpu;
+      const athlete = Athlete.create(uniform, profile, racketStringTex, isPlayer ? 0 : Math.PI);
+      const { root } = athlete;
 
       // Larger, clearer Hit-Range Ring on the floor (Player only)
       let readyRing = null;
       let readyRingOuter = null;
       if (isPlayer) {
         readyRing = new THREE.Mesh(
-          new THREE.RingGeometry(1.22, 1.48, 44),
+          new THREE.RingGeometry(RACKET_REACH - 0.055, RACKET_REACH, 44),
           new THREE.MeshBasicMaterial({
             color: '#38bdf8',
             transparent: true,
@@ -1005,7 +801,7 @@
         root.add(readyRing);
 
         readyRingOuter = new THREE.Mesh(
-          new THREE.RingGeometry(1.52, 1.68, 44),
+          new THREE.RingGeometry(RACKET_REACH + 0.045, RACKET_REACH + 0.065, 44),
           new THREE.MeshBasicMaterial({
             color: '#fbbf24',
             transparent: true,
@@ -1019,38 +815,28 @@
       }
 
       scene.add(root);
-      return {
-        root,
-        pelvis,
-        torsoPivot,
-        headGroup,
-        rightArm,
-        leftArm,
-        rightLeg,
-        leftLeg,
-        readyRing,
-        readyRingOuter,
-      };
+      return { ...athlete, readyRing, readyRingOuter };
     }
 
     const playerChar = createCharacter({
-      skin: '#e8be9e',
-      jersey: '#0f2942',
-      accent: '#22d3ee',
-      shorts: '#0b1929',
-      shoe: '#0284c7',
-      hair: '#1e1b18',
+      skin: '#c68d6b',
+      jersey: '#156485',
+      panel: '#142e4c',
+      accent: '#8bd9e7',
+      shorts: '#132137',
+      shoe: '#236480',
+      hair: '#201b1a',
     }, true);
 
     const cpuChar = createCharacter({
-      skin: '#f0cbb0',
-      jersey: '#9f1239',
-      accent: '#f8fafc',
-      shorts: '#1e293b',
-      shoe: '#e11d48',
-      hair: '#2c1e16',
+      skin: '#966145',
+      jersey: '#963648',
+      panel: '#571c38',
+      accent: '#f0d9c4',
+      shorts: '#272538',
+      shoe: '#b14b46',
+      hair: '#1c1818',
     }, false);
-    cpuChar.root.rotation.y = Math.PI;
 
     // 3D Shuttlecock (Cork + Cone Skirt)
     const shuttleGroup = new THREE.Group();
@@ -1071,6 +857,7 @@
     skirt.position.y = 0.12;
     skirt.rotation.x = Math.PI;
     shuttleGroup.add(cork, skirt);
+    shuttleGroup.scale.setScalar(0.60);
     scene.add(shuttleGroup);
 
     // Larger, brighter Predicted Landing Target Marker on the court floor
@@ -1149,10 +936,12 @@
       updateJoystickMove(e.clientX, e.clientY);
     });
 
-    joystickTouchArea.addEventListener('pointerup', (e) => {
-      if (e.pointerId === joyPointerId) hideJoystick();
-    });
-    joystickTouchArea.addEventListener('pointercancel', hideJoystick);
+    function releaseJoystick(event) {
+      if (event.pointerId === joyPointerId) hideJoystick();
+    }
+    joystickTouchArea.addEventListener('pointerup', releaseJoystick);
+    joystickTouchArea.addEventListener('pointercancel', releaseJoystick);
+    joystickTouchArea.addEventListener('lostpointercapture', releaseJoystick);
 
     // Single Jump Button trigger (Right side only + Space key)
     function triggerJump() {
@@ -1197,11 +986,15 @@
       keys[e.code] = true;
       if (e.code === 'Space') {
         e.preventDefault();
-        triggerJump();
+        if (!e.repeat) triggerJump();
       }
     });
     window.addEventListener('keyup', (e) => {
       keys[e.code] = false;
+    });
+    window.addEventListener('blur', () => {
+      for (const key of Object.keys(keys)) keys[key] = false;
+      hideJoystick();
     });
 
     document.getElementById('btn-serve').addEventListener('click', () => {
@@ -1216,8 +1009,10 @@
       state.rally = 0;
       state.player.x = 0;
       state.player.z = 4.3;
+      Object.assign(state.player, { y: 0, vx: 0, vy: 0, vz: 0, grounded: true, landSquash: 0 });
       state.cpu.x = 0;
       state.cpu.z = -4.4;
+      state.cpu.vx = state.cpu.vz = 0;
       updateHUD();
       resetForServe('PLAYER');
     });
@@ -1247,6 +1042,8 @@
     let drawPointerId = null;
     let strokePoints = [];
     let trailFadeTimer = 0;
+    let trailColor = '#38bdf8';
+    let drawBounds;
 
     function renderStrokeTrail(color = '#34d399', alpha = 1) {
       const w = drawPadWrapper.clientWidth;
@@ -1279,339 +1076,196 @@
       dctx.restore();
     }
 
-    drawCanvas.addEventListener('pointerdown', (e) => {
+    function sampleStroke(event) {
+      const point = {
+        x: THREE.MathUtils.clamp(event.clientX - drawBounds.left, 0, drawBounds.width),
+        y: THREE.MathUtils.clamp(event.clientY - drawBounds.top, 0, drawBounds.height),
+        t: event.timeStamp,
+      };
+      strokePoints.push(point);
+    }
+
+    drawCanvas.addEventListener('pointerdown', (event) => {
+      if (drawing || event.button !== 0) return;
+      event.preventDefault();
       sound.unlock();
-      e.preventDefault();
-      if (drawing) return;
       drawing = true;
-      drawPointerId = e.pointerId;
-      drawCanvas.setPointerCapture(e.pointerId);
+      drawPointerId = event.pointerId;
+      drawCanvas.setPointerCapture(event.pointerId);
+      drawBounds = drawCanvas.getBoundingClientRect();
+      strokePoints = [];
+      trailFadeTimer = 0;
+      sampleStroke(event);
       drawHintEl.style.opacity = '0.12';
-
-      const rect = drawCanvas.getBoundingClientRect();
-      strokePoints = [{
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        t: performance.now(),
-      }];
-      renderStrokeTrail('#38bdf8', 1);
+      renderStrokeTrail('#38bdf8');
     });
 
-    drawCanvas.addEventListener('pointermove', (e) => {
-      if (!drawing || e.pointerId !== drawPointerId) return;
-      e.preventDefault();
-      const rect = drawCanvas.getBoundingClientRect();
-      strokePoints.push({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        t: performance.now(),
-      });
-      renderStrokeTrail('#38bdf8', 1);
+    drawCanvas.addEventListener('pointermove', (event) => {
+      if (!drawing || event.pointerId !== drawPointerId) return;
+      const samples = event.getCoalescedEvents?.();
+      const events = samples?.length ? samples : [event];
+      for (const sample of events) sampleStroke(sample);
+      renderStrokeTrail('#38bdf8');
     });
 
-    function finishStroke(e) {
-      if (!drawing || (e && e.pointerId !== drawPointerId)) return;
+    drawCanvas.addEventListener('pointerup', (event) => {
+      if (!drawing || event.pointerId !== drawPointerId) return;
+      sampleStroke(event);
       drawing = false;
       drawPointerId = null;
+      const stroke = Strokes.analyze(strokePoints, Math.min(drawBounds.width, drawBounds.height),
+        !state.player.grounded);
+      trailFadeTimer = 0.42;
+      trailColor = stroke ? Strokes.shots[stroke.type].color : '#94a3b8';
+      renderStrokeTrail(trailColor);
+      if (stroke) queueStroke(stroke);
+    });
 
-      if (strokePoints.length >= 2) {
-        const result = analyzeStroke(strokePoints);
-        renderStrokeTrail(result.color, 0.95);
-        trailFadeTimer = 0.42;
-        attemptPlayerHit(result);
-      }
+    function cancelStroke(event) {
+      if (!drawing || event.pointerId !== drawPointerId) return;
+      drawing = false;
+      drawPointerId = null;
+      strokePoints = [];
+      trailFadeTimer = 0;
+      drawHintEl.style.opacity = '1';
+      renderStrokeTrail();
+    }
+    drawCanvas.addEventListener('pointercancel', cancelStroke);
+    drawCanvas.addEventListener('lostpointercapture', cancelStroke);
+
+    function beginSwing(entity, animation, aim) {
+      entity.swingType = animation;
+      entity.swingAim = aim;
+      entity.swingDuration = animation === 'SMASH' ? 0.38 : 0.42;
+      // The player commits on release. Begin partway through the wind-up so contact is responsive.
+      entity.swingTimer = entity.swingDuration * 0.73;
+      return entity.swingDuration * ((animation === 'SERVE' ? 0.55 : 0.52) - 0.27);
     }
 
-    drawCanvas.addEventListener('pointerup', finishStroke);
-    drawCanvas.addEventListener('pointercancel', finishStroke);
-
-    /**
-     * Analyzes drawn stroke [(x, y, t)] to classify all 9 badminton shot types,
-     * along with aim direction, speed (px/ms), and power.
-     */
-    function analyzeStroke(points) {
-      const start = points[0];
-      const end = points[points.length - 1];
-      const durationMs = Math.max(40, end.t - start.t);
-
-      let pathLen = 0;
-      for (let i = 1; i < points.length; i++) {
-        pathLen += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-      }
-
-      const dx = end.x - start.x;
-      const dy = end.y - start.y; // negative = upward/forward on screen
-      const directDist = Math.hypot(dx, dy);
-      const straightness = pathLen > 0 ? directDist / pathLen : 1;
-      const velPxMs = pathLen / durationMs; // px/ms
-
-      const power = Math.max(0.22, Math.min(1.0, velPxMs / 1.15));
-      const aimX = Math.max(-1, Math.min(1, dx / 135));
-      const isJumping = !state.player.grounded || state.player.y > 0.24;
-
-      const absDx = Math.abs(dx);
-      const absDy = Math.abs(dy);
-
-      // 1) Jumping Smash: Jump active + fast long straight stroke forward/downward
-      if (isJumping && pathLen >= 75 && velPxMs >= 0.42 && straightness >= 0.76) {
-        return {
-          type: 'JUMP_SMASH',
-          anim: 'SMASH',
-          label: 'JUMPING SMASH!',
-          meta: 'Jump • Fast Long Straight',
-          color: '#fbbf24',
-          power: Math.min(1.25, power + 0.25),
-          aimX,
-          kmh: Math.round(240 + power * 105),
-        };
-      }
-
-      // 2) Hairpin: Slow very short upward stroke
-      if (pathLen < 52 && velPxMs < 0.38) {
-        return {
-          type: 'HAIRPIN',
-          anim: 'DROP',
-          label: 'HAIRPIN',
-          meta: 'Slow • Very Short Upward',
-          color: '#34d399',
-          power,
-          aimX,
-          kmh: Math.round(35 + power * 28),
-        };
-      }
-
-      // 3) Drive: Fast horizontal straight stroke left/right
-      if (straightness >= 0.8 && absDx > absDy * 1.25 && velPxMs >= 0.4) {
-        return {
-          type: 'DRIVE',
-          anim: 'DRIVE',
-          label: 'DRIVE',
-          meta: 'Fast • Horizontal Straight',
-          color: '#facc15',
-          power,
-          aimX,
-          kmh: Math.round(135 + power * 65),
-        };
-      }
-
-      // 4) Smash: Fast medium-long straight stroke forward/up-angle
-      if (straightness >= 0.82 && pathLen >= 92 && velPxMs >= 0.62 && dy < -20) {
-        return {
-          type: 'SMASH',
-          anim: 'SMASH',
-          label: 'SMASH!',
-          meta: 'Fast • Long Straight',
-          color: '#fb7185',
-          power,
-          aimX,
-          kmh: Math.round(190 + power * 90),
-        };
-      }
-
-      // 5) Half Smash: Medium-speed straight stroke forward
-      if (straightness >= 0.82 && pathLen >= 72 && velPxMs >= 0.36 && dy < -18) {
-        return {
-          type: 'HALF_SMASH',
-          anim: 'SMASH',
-          label: 'HALF SMASH',
-          meta: 'Medium • Straight Forward',
-          color: '#fb923c',
-          power,
-          aimX,
-          kmh: Math.round(140 + power * 55),
-        };
-      }
-
-      // 6) Drop: Slow short-to-medium straight forward stroke
-      if (straightness >= 0.8 && dy < -10) {
-        return {
-          type: 'DROP',
-          anim: 'DROP',
-          label: 'DROP SHOT',
-          meta: 'Slow • Short Straight',
-          color: '#2dd4bf',
-          power,
-          aimX,
-          kmh: Math.round(62 + power * 38),
-        };
-      }
-
-      // 7) Cut / Slice: Slow/medium curved diagonal stroke
-      if (straightness < 0.84 && velPxMs < 0.52 && absDx > 36 && dy < -12) {
-        return {
-          type: 'CUT',
-          anim: 'SMASH',
-          label: 'CUT / SLICE',
-          meta: 'Curved Diagonal',
-          color: '#a78bfa',
-          power,
-          aimX,
-          kmh: Math.round(92 + power * 42),
-        };
-      }
-
-      // 8) Lob / Underhand: Medium-long sweeping curve bottom to upper-left/right
-      if (straightness < 0.86 && absDx >= 42 && dy < -18) {
-        return {
-          type: 'LOB',
-          anim: 'CLEAR',
-          label: 'LOB / UNDERHAND',
-          meta: 'Sweeping Curve • Lift',
-          color: '#22d3ee',
-          power,
-          aimX,
-          kmh: Math.round(88 + power * 46),
-        };
-      }
-
-      // 9) High Clear: Long curved stroke bottom-to-top
-      return {
-        type: 'HIGH_CLEAR',
-        anim: 'CLEAR',
-        label: 'HIGH CLEAR',
-        meta: 'Long Curve • High Arc',
-        color: '#38bdf8',
-        power,
-        aimX,
-        kmh: Math.round(105 + power * 50),
-      };
-    }
-
-    function attemptPlayerHit(stroke) {
-      // Check if serving
+    function queueStroke(stroke) {
+      if (state.pendingHit) return;
       if (state.phase === 'SERVE_WAIT' && state.server === 'PLAYER') {
-        state.phase = 'RALLY';
-        state.lastHitter = 'PLAYER';
-        state.rally = 1;
-        state.player.swingType = stroke.anim || 'CLEAR';
-        state.player.swingDuration = 0.38;
-        state.player.swingTimer = state.player.swingDuration;
+        state.pendingHit = { stroke, timer: beginSwing(state.player, 'SERVE', stroke.aim), serve: true };
+      } else if (state.phase === 'RALLY' && state.lastHitter === 'CPU') {
+        state.queuedStroke = { stroke, timer: RECEIVE_BUFFER };
+      }
+    }
 
-        const targetX = stroke.aimX * (HALF_W - 0.65);
-        const targetZ = stroke.type === 'HAIRPIN' || stroke.type === 'DROP' ? -2.2 : -4.8;
-        const fTime = stroke.type === 'HAIRPIN' || stroke.type === 'DROP' ? 0.94 : 1.15;
+    function canReceive(player, facing, reach = RACKET_REACH, shuttle = state.shuttle) {
+      const dx = (shuttle.x - player.x) * facing;
+      const dz = (player.z - shuttle.z) * facing;
+      const height = shuttle.y - player.y;
+      return dz >= -0.57 && Math.hypot(dx * 1.12, dz) <= reach &&
+        height >= 0.28 && height <= 2.68;
+    }
 
-        state.shuttle.x = state.player.x + 0.28;
-        state.shuttle.y = state.player.y + 1.45;
-        state.shuttle.z = state.player.z - 0.35;
-        launchShuttleTo(targetX, targetZ, fTime);
+    function selectContactStroke(stroke, shuttleY, player) {
+      const height = shuttleY - player.y;
+      if (Strokes.shots[stroke.type].animation === 'SMASH' && height < 1.64) {
+        return { ...stroke, type: height >= 1.24 ? 'DRIVE' : 'LOB' };
+      }
+      if (stroke.type === 'JUMP_SMASH' && player.grounded) return { ...stroke, type: 'SMASH' };
+      if (stroke.type === 'HAIRPIN' && player.z > 2.75) return { ...stroke, type: 'DROP' };
+      return stroke;
+    }
 
-        sound.playHit(stroke.power, false);
-        showShotBadge('SERVE', `${stroke.label}`, stroke.color);
-        updateHUD();
+    function updatePlayerHit(dt) {
+      if (state.queuedStroke) {
+        const queued = state.queuedStroke;
+        queued.timer -= dt;
+        const contactSoon = shuttlePosition(0.097);
+        if (canReceive(state.player, 1, RACKET_REACH, contactSoon)) {
+          const stroke = selectContactStroke(queued.stroke, contactSoon.y, state.player);
+          const animation = Strokes.shots[stroke.type].animation;
+          state.pendingHit = { stroke, requestedType: queued.stroke.type, timer: beginSwing(state.player, animation, stroke.aim) };
+          state.queuedStroke = null;
+        } else if (queued.timer <= 0) {
+          state.queuedStroke = null;
+          setStatus('Move into reach, then swipe as the shuttle arrives', 'bg-amber-400');
+        }
+      }
+
+      const hit = state.pendingHit;
+      if (!hit) return;
+      hit.timer -= dt;
+      if (hit.timer > 0) return;
+      state.pendingHit = null;
+      if (!hit.serve && !canReceive(state.player, 1, RACKET_REACH + 0.17)) {
+        setStatus('Missed · move in and time your swipe', 'bg-amber-400');
         return;
       }
 
-      if (state.phase !== 'RALLY' || state.lastHitter === 'PLAYER') return;
-
-      // Forgiving, generous hit detection radius (3.8m horizontal, 3.6m vertical)
-      const dist = Math.hypot(
-        state.shuttle.x - state.player.x,
-        state.shuttle.z - state.player.z
-      );
-      const heightDiff = Math.abs(state.shuttle.y - (state.player.y + 1.45));
-
-      if (dist <= 3.8 && heightDiff <= 3.6) {
-        state.lastHitter = 'PLAYER';
-        state.rally++;
-        state.player.swingType = stroke.anim || 'CLEAR';
-        state.player.swingDuration = stroke.anim === 'SMASH' ? 0.44 : 0.38;
-        state.player.swingTimer = state.player.swingDuration;
-
-        // Clamp shuttle height slightly upward for clean contact above net
-        state.shuttle.y = Math.max(state.shuttle.y, 1.32);
-
-        let targetX = stroke.aimX * (HALF_W - 0.55);
-        if (Math.abs(stroke.aimX) < 0.08) {
-          targetX = (Math.random() - 0.5) * (COURT_W - 1.4);
-        }
-
-        let targetZ, flightTime;
-        let isSmashSound = false;
-        let powerBoost = 1.0;
-
-        switch (stroke.type) {
-          case 'JUMP_SMASH':
-            targetZ = -2.4 - Math.random() * 1.1;
-            flightTime = Math.max(0.31, 0.46 - stroke.power * 0.12);
-            state.cameraShake = 0.24 * stroke.power;
-            isSmashSound = true;
-            powerBoost = 1.2;
-            break;
-          case 'SMASH':
-            targetZ = -2.8 - Math.random() * 1.3;
-            flightTime = Math.max(0.38, 0.56 - stroke.power * 0.15);
-            state.cameraShake = 0.16 * stroke.power;
-            isSmashSound = true;
-            powerBoost = 1.12;
-            break;
-          case 'HALF_SMASH':
-            targetZ = -3.4 - Math.random() * 1.2;
-            flightTime = Math.max(0.48, 0.64 - stroke.power * 0.12);
-            isSmashSound = true;
-            break;
-          case 'DRIVE':
-            targetZ = -4.2 - stroke.power * 1.35;
-            flightTime = Math.max(0.48, 0.7 - stroke.power * 0.13);
-            break;
-          case 'CUT':
-            targetX = (stroke.aimX >= 0 ? 1 : -1) * (HALF_W - 0.45);
-            targetZ = -1.95 - Math.random() * 0.75;
-            flightTime = 0.76;
-            break;
-          case 'DROP':
-            targetZ = -1.75 - Math.random() * 0.65;
-            flightTime = 0.84;
-            break;
-          case 'HAIRPIN':
-            targetZ = -1.05 - Math.random() * 0.45;
-            flightTime = 0.74;
-            break;
-          case 'LOB':
-            targetZ = -5.3 - stroke.power * 0.65;
-            flightTime = 1.26;
-            break;
-          default: // HIGH_CLEAR
-            targetZ = -5.75 - stroke.power * 0.55;
-            flightTime = 1.36;
-            break;
-        }
-
-        sound.playHit(stroke.power, isSmashSound);
-        launchShuttleTo(targetX, targetZ, flightTime, powerBoost);
-        showShotBadge(stroke.label, `${stroke.kmh} km/h • ${stroke.meta}`, stroke.color);
-        updateHUD();
+      const { stroke } = hit;
+      const shot = Strokes.shots[stroke.type];
+      const target = Strokes.trajectory(stroke, HALF_W);
+      if (hit.serve) {
+        state.phase = 'RALLY';
+        state.shuttle.x = state.player.x + 0.28;
+        state.shuttle.y = state.player.y + 1.04;
+        state.shuttle.z = state.player.z - 0.4;
+        target.depth = shot.animation === 'DROP' ? 2.47 : 4.85 + stroke.power * 0.65;
+        target.time = shot.animation === 'DROP' ? 1.15 : 1.37;
+      } else if (shot.animation === 'SMASH') {
+        state.cameraShake = 0.06 * stroke.power;
       }
+
+      state.lastHitter = 'PLAYER';
+      state.rally++;
+      const speed = launchShuttleTo(target.x, -target.depth, target.time);
+      const side = Math.abs(stroke.aim) < 0.12 ? 'CENTER' : stroke.aim < 0 ? 'LEFT' : 'RIGHT';
+      const shotLabel = hit.serve ? 'SERVE' : shot.label;
+      const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? ' · REACH ADJUSTED' : '';
+      showShotBadge(shotLabel, `${side} · ${speed} km/h${adjustment}`, shot.color);
+      setStatus('Watch for the return', 'bg-sky-400');
+      sound.playHit(stroke.power, !hit.serve && shot.animation === 'SMASH');
+      updateHUD();
     }
 
-    // =========================================================================
-    // 6.5. SHUTTLE PHYSICS & MATCH FLOW HELPERS
-    // =========================================================================
-    function launchShuttleTo(targetX, targetZ, flightTime, powerBoost = 1.0) {
-      const t = Math.max(0.22, flightTime);
-      const avgDrag = Math.exp(-SHUTTLE_DRAG * t * 0.5);
-      state.shuttle.vx = ((targetX - state.shuttle.x) / (t * avgDrag)) * powerBoost;
-      state.shuttle.vz = ((targetZ - state.shuttle.z) / (t * avgDrag)) * powerBoost;
-      // Solve initial vy to land near y=0.05 at time t (compensated slightly for drag)
-      state.shuttle.vy = ((0.05 - state.shuttle.y) + 0.5 * GRAVITY * t * t) / (t * avgDrag);
-      state.shuttle.active = true;
+    // One drag model powers the flight, collision crossing and landing marker.
+    const gravityVelocity = GRAVITY / SHUTTLE_DRAG;
+    const dragTravel = (seconds) => -Math.expm1(-SHUTTLE_DRAG * seconds) / SHUTTLE_DRAG;
+
+    function shuttlePosition(seconds) {
+      const shuttle = state.shuttle;
+      const travel = dragTravel(seconds);
+      return {
+        x: shuttle.x + shuttle.vx * travel,
+        y: shuttle.y + (shuttle.vy + gravityVelocity) * travel - gravityVelocity * seconds,
+        z: shuttle.z + shuttle.vz * travel,
+      };
     }
 
-    function computeLandingPoint(x, y, z, vx, vy, vz) {
-      let sx = x, sy = y, sz = z;
-      let svx = vx, svy = vy, svz = vz;
-      const step = 0.04;
-      const drag = Math.exp(-SHUTTLE_DRAG * step);
-      for (let i = 0; i < 120; i++) {
-        svx *= drag;
-        svz *= drag;
-        svy = (svy - GRAVITY * step) * drag;
-        sx += svx * step;
-        sy += svy * step;
-        sz += svz * step;
-        if (sy <= 0.04) break;
+    function launchShuttleTo(targetX, targetZ, preferredTime) {
+      const shuttle = state.shuttle;
+      const dz = targetZ - shuttle.z;
+      const netFraction = -shuttle.z / dz;
+      let time = Math.max(0.40, preferredTime);
+      let travel, vy;
+      for (let i = 0; i < 28; i++, time += 0.045) {
+        travel = dragTravel(time);
+        vy = (SHUTTLE_FLOOR - shuttle.y + gravityVelocity * (time - travel)) / travel;
+        if (netFraction <= 0 || netFraction >= 1) break;
+        const netTravel = travel * netFraction;
+        const netTime = -Math.log1p(-SHUTTLE_DRAG * netTravel) / SHUTTLE_DRAG;
+        const netHeight = shuttle.y + (vy + gravityVelocity) * netTravel - gravityVelocity * netTime;
+        if (netHeight >= NET_H + 0.115) break;
       }
-      return { x: sx, z: sz };
+      shuttle.vx = (targetX - shuttle.x) / travel;
+      shuttle.vy = vy;
+      shuttle.vz = dz / travel;
+      shuttle.active = true;
+      return Math.round(Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz) * 3.6);
+    }
+
+    function computeLandingPoint() {
+      let low = 0;
+      let high = 5;
+      for (let i = 0; i < 16; i++) {
+        const time = (low + high) * 0.5;
+        if (shuttlePosition(time).y > SHUTTLE_FLOOR) low = time;
+        else high = time;
+      }
+      return shuttlePosition(high);
     }
 
     function resetForServe(server = 'PLAYER') {
@@ -1619,20 +1273,26 @@
       state.phase = 'SERVE_WAIT';
       state.rally = 0;
       state.lastHitter = null;
+      state.pendingHit = null;
+      state.queuedStroke = null;
       state.shuttle.active = false;
       state.shuttle.vx = 0;
       state.shuttle.vy = 0;
       state.shuttle.vz = 0;
+      state.cpu.returnTimer = 0;
+      state.cpu.serving = false;
+      state.cpu.swingTimer = 0;
+      state.player.swingTimer = 0;
 
       if (server === 'PLAYER') {
         state.shuttle.x = state.player.x + 0.35;
-        state.shuttle.y = state.player.y + 1.32;
+        state.shuttle.y = state.player.y + 1.04;
         state.shuttle.z = state.player.z - 0.35;
         setStatus('Swipe on the right pad to serve!', 'bg-emerald-400');
       } else {
         state.pointTimer = 1.1;
         state.shuttle.x = state.cpu.x - 0.3;
-        state.shuttle.y = 1.32;
+        state.shuttle.y = 1.04;
         state.shuttle.z = state.cpu.z + 0.3;
         setStatus('CPU is serving...', 'bg-rose-400');
       }
@@ -1642,6 +1302,8 @@
     function scorePoint(winner) {
       if (state.phase === 'POINT_OVER') return;
       state.phase = 'POINT_OVER';
+      state.pendingHit = null;
+      state.queuedStroke = null;
       state.shuttle.active = false;
       state.server = winner;
       state.pointTimer = 1.4;
@@ -1672,7 +1334,7 @@
       // Fade gesture trail after release
       if (!drawing && trailFadeTimer > 0) {
         trailFadeTimer -= dt;
-        renderStrokeTrail('#34d399', Math.max(0, trailFadeTimer / 0.42));
+        renderStrokeTrail(trailColor, Math.max(0, trailFadeTimer / 0.42));
         if (trailFadeTimer <= 0) {
           strokePoints = [];
           dctx.clearRect(0, 0, drawPadWrapper.clientWidth, drawPadWrapper.clientHeight);
@@ -1689,14 +1351,16 @@
       if (keys['KeyS'] || keys['ArrowDown']) inputZ = 1;
 
       const moveSpeed = 5.6;
-      state.player.vx = inputX * moveSpeed;
-      state.player.vz = inputZ * moveSpeed;
-      state.player.x += state.player.vx * dt;
-      state.player.z += state.player.vz * dt;
-
-      // Clamp player to near half of court
-      state.player.x = Math.max(-HALF_W - 0.3, Math.min(HALF_W + 0.3, state.player.x));
-      state.player.z = Math.max(0.85, Math.min(HALF_L + 0.4, state.player.z));
+      const length = Math.max(1, Math.hypot(inputX, inputZ));
+      const previousX = state.player.x;
+      const previousZ = state.player.z;
+      const damping = 1 - Math.exp(-dt * 17);
+      const nextVX = THREE.MathUtils.lerp(state.player.vx, inputX * moveSpeed / length, damping);
+      const nextVZ = THREE.MathUtils.lerp(state.player.vz, inputZ * moveSpeed / length, damping);
+      state.player.x = THREE.MathUtils.clamp(previousX + nextVX * dt, -HALF_W - 0.3, HALF_W + 0.3);
+      state.player.z = THREE.MathUtils.clamp(previousZ + nextVZ * dt, 0.85, HALF_L + 0.4);
+      state.player.vx = (state.player.x - previousX) / Math.max(0.001, dt);
+      state.player.vz = (state.player.z - previousZ) / Math.max(0.001, dt);
 
       // Player Jump Physics
       if (!state.player.grounded) {
@@ -1710,185 +1374,36 @@
         }
       }
 
-      /**
-       * Procedural Athletic Animation Updater
-       * Drives ready stance, velocity-based leg stride, jump poses, and shot-specific swings
-       */
-      function updateAthleteAnimation(rig, entity, dt) {
-        entity.animTime += dt;
-        if (entity.landSquash > 0) entity.landSquash = Math.max(0, entity.landSquash - dt * 1.4);
+      updatePlayerHit(dt);
+      Athlete.update(playerChar, state.player, state.shuttle, dt);
 
-        const speed = Math.hypot(entity.vx || 0, entity.vz || 0);
-        const moveRatio = Math.min(1, speed / 5.2);
-        const t = entity.animTime;
-
-        // 1. Base Idle / Ready Stance (athletic bent knees, forward lean, subtle breathing)
-        const breath = Math.sin(t * 3.1) * 0.025;
-        let pelvisY = 0.84 + breath - entity.landSquash * 0.36;
-        let torsoLeanX = 0.22 + moveRatio * 0.12;
-        let torsoTwistY = 0;
-        let torsoTiltZ = -Math.max(-1, Math.min(1, (entity.vx || 0) / 5.5)) * 0.14;
-
-        let lHipX = -0.26, lKneeX = 0.46;
-        let rHipX = -0.26, rKneeX = 0.46;
-
-        // Ready racket-up arms
-        let rShX = -0.68, rShZ = -0.28, rElbX = -0.92;
-        let lShX = -0.52, lShZ = 0.34, lElbX = -0.78;
-
-        // 2. Velocity-Driven Movement Stride
-        if (entity.grounded && moveRatio > 0.08) {
-          const stride = Math.sin(t * 11.5) * moveRatio;
-          const liftL = Math.max(0, Math.cos(t * 11.5)) * moveRatio;
-          const liftR = Math.max(0, -Math.cos(t * 11.5)) * moveRatio;
-
-          pelvisY += Math.abs(Math.sin(t * 11.5)) * 0.055 * moveRatio;
-          lHipX += stride * 0.55;
-          rHipX -= stride * 0.55;
-          lKneeX = 0.42 + liftL * 0.58;
-          rKneeX = 0.42 + liftR * 0.58;
-
-          // Natural arm counter-swing
-          lShX -= stride * 0.38;
-          rShX += stride * 0.18;
-        }
-
-        // 3. Airborne Jump Pose
-        if (!entity.grounded) {
-          pelvisY = 0.9;
-          if (entity.vy > 0.8) {
-            // Takeoff arch
-            torsoLeanX = -0.14;
-            lHipX = -0.45; lKneeX = 0.95;
-            rHipX = -0.35; rKneeX = 0.85;
-          } else {
-            // Peak/descent athletic tuck
-            torsoLeanX = 0.18;
-            lHipX = -0.58; lKneeX = 1.05;
-            rHipX = -0.48; rKneeX = 0.98;
-          }
-        }
-
-        // 4. Shot-Specific Swing Animation Phases
-        if (entity.swingTimer > 0) {
-          entity.swingTimer -= dt;
-          const p = 1 - Math.max(0, entity.swingTimer / entity.swingDuration); // 0 -> 1
-          const type = entity.swingType || 'CLEAR';
-
-          if (type === 'SMASH') {
-            if (p < 0.28) {
-              // Overhead wind-up
-              const k = p / 0.28;
-              torsoLeanX = -0.25 * k;
-              torsoTwistY = -0.55 * k;
-              rShX = -2.45 * k - 0.68 * (1 - k);
-              rElbX = -1.1;
-              lShX = -1.35 * k;
-            } else if (p < 0.58) {
-              // Explosive downward whip
-              const k = (p - 0.28) / 0.3;
-              torsoLeanX = -0.25 + k * 0.72;
-              torsoTwistY = -0.55 + k * 1.15;
-              rShX = -2.45 + k * 2.25;
-              rElbX = -1.1 + k * 0.95;
-              lShX = -1.35 + k * 1.65;
-            } else {
-              // Follow-through across body & recovery
-              const k = (p - 0.58) / 0.42;
-              torsoLeanX = 0.47 * (1 - k) + 0.22 * k;
-              torsoTwistY = 0.6 * (1 - k);
-              rShX = -0.2 * (1 - k) - 0.68 * k;
-              rShZ = -0.45 * (1 - k) - 0.28 * k;
-              rElbX = -0.15 * (1 - k) - 0.92 * k;
-            }
-          } else if (type === 'CLEAR') {
-            // Underhand lunge & sweeping upward arc
-            const arc = Math.sin(p * Math.PI);
-            pelvisY -= arc * 0.14;
-            rHipX -= arc * 0.32;
-            rKneeX += arc * 0.32;
-            torsoLeanX = 0.22 + arc * 0.2;
-            torsoTwistY = -0.35 + p * 0.85;
-            rShX = 0.65 * (1 - p) - 1.95 * p;
-            rElbX = -0.45;
-          } else if (type === 'DRIVE') {
-            // Compact horizontal side-arm snap
-            const snap = Math.sin(p * Math.PI);
-            torsoTwistY = -0.48 + p * 1.05;
-            rShX = -0.95;
-            rShZ = -0.85 + snap * 0.65;
-            rElbX = -0.55 + snap * 0.35;
-          } else {
-            // Hairpin / Drop: controlled gentle reach
-            const reach = Math.sin(p * Math.PI);
-            torsoLeanX = 0.22 + reach * 0.32;
-            rShX = -0.68 - reach * 0.52;
-            rElbX = -0.92 + reach * 0.48;
-          }
-        }
-
-        // Apply transforms
-        rig.root.position.set(entity.x, entity.y, entity.z);
-        rig.pelvis.position.y = pelvisY;
-        rig.torsoPivot.rotation.set(torsoLeanX, torsoTwistY, torsoTiltZ);
-
-        rig.leftLeg.hipPivot.rotation.x = lHipX;
-        rig.leftLeg.kneePivot.rotation.x = lKneeX;
-        rig.rightLeg.hipPivot.rotation.x = rHipX;
-        rig.rightLeg.kneePivot.rotation.x = rKneeX;
-
-        rig.rightArm.shoulderPivot.rotation.set(rShX, 0, rShZ);
-        rig.rightArm.elbowPivot.rotation.x = rElbX;
-        rig.leftArm.shoulderPivot.rotation.set(lShX, 0, lShZ);
-        rig.leftArm.elbowPivot.rotation.x = lElbX;
-      }
-
-      // Sync Player Mesh with procedural animation
-      updateAthleteAnimation(playerChar, state.player, dt);
-
-      // Hit Range Ring Glow (bright neon green/gold pulse when shuttle is within 3.8m forgiving hit range)
-      if (playerChar.readyRing && playerChar.readyRingOuter) {
-        const distToShuttle = Math.hypot(
-          state.shuttle.x - state.player.x,
-          state.shuttle.z - state.player.z
-        );
-        const inRange = state.phase === 'RALLY' && state.lastHitter !== 'PLAYER' && distToShuttle <= 3.8;
-        const pulse = 1 + Math.sin(performance.now() * 0.014) * 0.08;
-
-        if (inRange) {
-          playerChar.readyRing.material.color.set('#34d399');
-          playerChar.readyRing.material.opacity = 0.92;
-          playerChar.readyRing.scale.set(pulse, pulse, 1);
-          playerChar.readyRingOuter.material.color.set('#fbbf24');
-          playerChar.readyRingOuter.material.opacity = 0.72;
-          playerChar.readyRingOuter.scale.set(pulse * 1.04, pulse * 1.04, 1);
-        } else {
-          playerChar.readyRing.material.color.set('#38bdf8');
-          playerChar.readyRing.material.opacity = 0.2;
-          playerChar.readyRing.scale.set(1, 1, 1);
-          playerChar.readyRingOuter.material.opacity = 0;
-        }
-      }
+      const inRange = state.phase === 'RALLY' && state.lastHitter === 'CPU' &&
+        canReceive(state.player, 1);
+      playerChar.readyRing.material.color.set(inRange ? '#34d399' : '#38bdf8');
+      playerChar.readyRing.material.opacity = inRange ? 0.76 : 0.22;
+      playerChar.readyRingOuter.material.opacity = inRange ? 0.65 : 0;
 
       // ---- Serve & Point Over Timers ----
       if (state.phase === 'SERVE_WAIT') {
         if (state.server === 'PLAYER') {
           state.shuttle.x = state.player.x + 0.35;
-          state.shuttle.y = state.player.y + 1.32;
+          state.shuttle.y = state.player.y + 1.04;
           state.shuttle.z = state.player.z - 0.35;
         } else {
           state.pointTimer -= dt;
           state.shuttle.x = state.cpu.x - 0.3;
-          state.shuttle.y = 1.32;
+          state.shuttle.y = 1.04;
           state.shuttle.z = state.cpu.z + 0.3;
-          if (state.pointTimer <= 0) {
+          if (state.pointTimer <= 0 && !state.cpu.serving) {
+            state.cpu.serving = true;
+            state.pointTimer = beginSwing(state.cpu, 'SERVE', 0);
+          } else if (state.pointTimer <= 0) {
             state.phase = 'RALLY';
             state.lastHitter = 'CPU';
             state.rally = 1;
-            state.cpu.swingTimer = 0.26;
-            launchShuttleTo((Math.random() - 0.5) * 3.4, 3.8, 1.15);
+            launchShuttleTo((Math.random() - 0.5) * 3.4, 3.8, 1.25);
             sound.playHit(0.5, false);
-            setStatus('Incoming! Draw on the right pad to return', 'bg-amber-400');
+            setStatus('Incoming · move toward the landing marker', 'bg-amber-400');
             updateHUD();
           }
         }
@@ -1901,28 +1416,30 @@
 
       // ---- Shuttlecock Physics ----
       if (state.shuttle.active) {
+        const shuttle = state.shuttle;
+        const previousZ = shuttle.z;
         const drag = Math.exp(-SHUTTLE_DRAG * dt);
-        state.shuttle.vx *= drag;
-        state.shuttle.vz *= drag;
-        state.shuttle.vy = (state.shuttle.vy - GRAVITY * dt) * drag;
-
-        state.shuttle.x += state.shuttle.vx * dt;
-        state.shuttle.y += state.shuttle.vy * dt;
-        state.shuttle.z += state.shuttle.vz * dt;
-
-        // Net collision check
-        if (Math.abs(state.shuttle.z) < 0.14 && state.shuttle.y < NET_H - 0.04) {
-          state.shuttle.vz *= -0.35;
-          state.shuttle.vy = -1.2;
-          sound.playNetCord();
+        const next = shuttlePosition(dt);
+        if (previousZ * next.z < 0) {
+          const timeAtNet = -Math.log1p(SHUTTLE_DRAG * previousZ / shuttle.vz) / SHUTTLE_DRAG;
+          const crossing = shuttlePosition(timeAtNet);
+          if (Math.abs(crossing.x) <= HALF_W + 0.11 && crossing.y < NET_H + 0.03) {
+            sound.playNetCord();
+            scorePoint(state.lastHitter === 'PLAYER' ? 'CPU' : 'PLAYER');
+          }
         }
+        const ground = next.y <= SHUTTLE_FLOOR && state.shuttle.active ? computeLandingPoint() : null;
+        shuttle.x = ground ? ground.x : next.x;
+        shuttle.y = Math.max(SHUTTLE_FLOOR, next.y);
+        shuttle.z = ground ? ground.z : next.z;
+        shuttle.vx *= drag;
+        shuttle.vy = (shuttle.vy + gravityVelocity) * drag - gravityVelocity;
+        shuttle.vz *= drag;
 
-        // Ground collision -> Point Over
-        if (state.shuttle.y <= 0.04) {
-          state.shuttle.y = 0.04;
+        if (ground) {
           const isIn =
-            Math.abs(state.shuttle.x) <= HALF_W + 0.25 &&
-            Math.abs(state.shuttle.z) <= HALF_L + 0.25;
+            Math.abs(state.shuttle.x) <= HALF_W &&
+            Math.abs(state.shuttle.z) <= HALF_L;
 
           if (!isIn) {
             // Out of bounds -> opponent of lastHitter wins
@@ -1946,10 +1463,7 @@
 
       // Predicted Landing Target Marker
       if (state.shuttle.active) {
-        const landing = computeLandingPoint(
-          state.shuttle.x, state.shuttle.y, state.shuttle.z,
-          state.shuttle.vx, state.shuttle.vy, state.shuttle.vz
-        );
+        const landing = computeLandingPoint();
         landingMarker.visible = true;
         landingDot.visible = true;
         landingMarker.position.set(landing.x, 0.035, landing.z);
@@ -1961,48 +1475,50 @@
         landingDot.visible = false;
       }
 
-      // ---- CPU AI Movement & Return ----
-      const cpuTargetX = state.shuttle.vz < 0 && state.shuttle.active
-        ? Math.max(-HALF_W, Math.min(HALF_W, state.shuttle.x))
-        : 0;
-      const cpuTargetZ = state.shuttle.vz < 0 && state.shuttle.active
-        ? Math.max(-HALF_L + 0.8, Math.min(-1.4, state.shuttle.z - 0.35))
-        : -4.2;
+      // ---- CPU movement and return ----
+      const cpu = state.cpu;
+      const incoming = state.phase === 'RALLY' && state.lastHitter === 'PLAYER';
+      const intercept = incoming ? shuttlePosition(0.23) : { x: 0, z: -4.15 };
+      const targetX = THREE.MathUtils.clamp(intercept.x + (incoming ? 0.26 : 0), -HALF_W, HALF_W);
+      const targetZ = THREE.MathUtils.clamp(intercept.z - (incoming ? 0.75 : 0), -HALF_L + 0.20, -1.02);
+      const deltaX = targetX - cpu.x;
+      const deltaZ = targetZ - cpu.z;
+      const travel = Math.hypot(deltaX, deltaZ);
+      const approach = Math.min(4.8, travel * 5.6) / Math.max(0.01, travel);
+      cpu.vx = THREE.MathUtils.lerp(cpu.vx, deltaX * approach, damping);
+      cpu.vz = THREE.MathUtils.lerp(cpu.vz, deltaZ * approach, damping);
+      const previousCPUx = cpu.x;
+      const previousCPUz = cpu.z;
+      cpu.x = THREE.MathUtils.clamp(cpu.x + cpu.vx * dt, -HALF_W - 0.1, HALF_W + 0.1);
+      cpu.z = THREE.MathUtils.clamp(cpu.z + cpu.vz * dt, -HALF_L + 0.1, -0.96);
+      cpu.vx = (cpu.x - previousCPUx) / Math.max(0.001, dt);
+      cpu.vz = (cpu.z - previousCPUz) / Math.max(0.001, dt);
 
-      const cpuSpeed = 4.35;
-      const prevCpuX = state.cpu.x;
-      const prevCpuZ = state.cpu.z;
-      state.cpu.x += (cpuTargetX - state.cpu.x) * Math.min(1, cpuSpeed * dt);
-      state.cpu.z += (cpuTargetZ - state.cpu.z) * Math.min(1, cpuSpeed * dt);
-      state.cpu.vx = (state.cpu.x - prevCpuX) / Math.max(0.001, dt);
-      state.cpu.vz = (state.cpu.z - prevCpuZ) / Math.max(0.001, dt);
-
-      updateAthleteAnimation(cpuChar, state.cpu, dt);
-
-      if (state.phase === 'RALLY' && state.lastHitter === 'PLAYER' && state.shuttle.z < -0.6) {
-        const cpuDist = Math.hypot(state.shuttle.x - state.cpu.x, state.shuttle.z - state.cpu.z);
-        if (cpuDist < 1.35 && state.shuttle.y < 3.1 && state.shuttle.y > 0.45) {
+      if (incoming && cpu.swingTimer <= 0 && state.shuttle.z < -0.65 &&
+          canReceive(cpu, -1, RACKET_REACH * 0.9, shuttlePosition(0.09))) {
+        const type = state.shuttle.y < 1.23 ? 'LIFT' : Math.random() < 0.30 ? 'DROP' : 'CLEAR';
+        cpu.returnTimer = beginSwing(cpu, type, Math.random() - 0.5);
+      }
+      if (cpu.returnTimer > 0) {
+        cpu.returnTimer -= dt;
+        if (cpu.returnTimer <= 0 && incoming && canReceive(cpu, -1, RACKET_REACH)) {
           state.lastHitter = 'CPU';
           state.rally++;
-          const isDrop = Math.random() < 0.26;
-          state.cpu.swingType = isDrop ? 'DROP' : 'CLEAR';
-          state.cpu.swingDuration = 0.4;
-          state.cpu.swingTimer = state.cpu.swingDuration;
-
-          const retX = (Math.random() - 0.5) * (COURT_W - 1.5);
-          const retZ = isDrop ? 2.1 + Math.random() * 0.7 : 3.9 + Math.random() * 1.4;
-          const fTime = isDrop ? 0.92 : 1.18;
-
-          launchShuttleTo(retX, retZ, fTime);
+          const short = cpu.swingType === 'DROP';
+          const x = (Math.random() - 0.5) * (COURT_W - 1.4);
+          const z = short ? 1.65 + Math.random() * 0.75 : 4.25 + Math.random() * 1.48;
+          launchShuttleTo(x, z, short ? 1.02 : 1.46);
+          setStatus('Incoming · move toward the landing marker', 'bg-amber-400');
           sound.playHit(0.55, false);
           updateHUD();
         }
       }
+      Athlete.update(cpuChar, cpu, state.shuttle, dt);
 
       // ---- TPS Camera Smooth Follow + Smash Shake ----
       let camTargetX = state.player.x * 0.48;
-      let camTargetY = 3.8 + state.player.y * 0.15;
-      let camTargetZ = 10.2 + (state.player.z - 4.3) * 0.22;
+      let camTargetY = 3.5 + state.player.y * 0.15;
+      let camTargetZ = 9.5 + (state.player.z - 4.3) * 0.35;
 
       camera.position.x += (camTargetX - camera.position.x) * Math.min(1, 6 * dt);
       camera.position.y += (camTargetY - camera.position.y) * Math.min(1, 6 * dt);
