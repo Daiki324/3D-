@@ -86,19 +86,18 @@
 
     #joystick-base, #jump-btn-right {
       position: absolute;
-      bottom: max(12px, env(safe-area-inset-bottom));
       z-index: 11;
       touch-action: none;
       border-radius: 50%;
     }
 
     #joystick-base {
-      display: none;
-      left: max(12px, env(safe-area-inset-left));
       width: clamp(72px, 13vw, 100px);
       aspect-ratio: 1;
       border: 1px solid rgba(125, 211, 252, 0.64);
       background: rgba(10, 14, 22, 0.56);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
     }
 
     #joystick-knob {
@@ -120,6 +119,7 @@
     }
 
     #jump-btn-right {
+      bottom: max(12px, env(safe-area-inset-bottom));
       right: max(12px, env(safe-area-inset-right));
       width: 60px;
       aspect-ratio: 1;
@@ -162,11 +162,7 @@
 
     #guide-modal::backdrop { background: rgba(0, 0, 0, 0.7); }
     .guide-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-    .touch-only { display: none; }
-
     @media (any-pointer: coarse) {
-      #joystick-base { display: block; }
-      .touch-only { display: inline; }
       .keyboard-only { display: none; }
     }
     @media (max-width: 620px) {
@@ -180,7 +176,7 @@
 </head>
 <body>
   <main id="game-container" aria-label="バドミントンの試合">
-    <canvas id="three-canvas" tabindex="-1" aria-label="コート。ドラッグでショット"></canvas>
+    <canvas id="three-canvas" tabindex="-1" aria-label="コート。左半分で移動、右半分でショット"></canvas>
     <canvas id="draw-canvas" aria-hidden="true"></canvas>
 
     <header id="game-hud">
@@ -190,7 +186,7 @@
         <div><span class="text-rose-300">相手</span><strong id="score-cpu">0</strong></div>
       </div>
       <div class="hud-message">
-        <p id="status-text" role="status">画面を下から上へなぞってサーブ</p>
+        <p id="status-text" role="status">画面の右半分を下から上へなぞってサーブ</p>
         <p id="last-shot" hidden><span id="last-shot-name"></span><span id="last-shot-detail"></span></p>
       </div>
       <nav class="hud-actions" aria-label="試合操作">
@@ -200,8 +196,8 @@
       </nav>
     </header>
 
-    <div id="joystick-base" aria-label="移動スティック">
-      <span id="joystick-knob" aria-hidden="true">移動</span>
+    <div id="joystick-base" aria-hidden="true" hidden>
+      <span id="joystick-knob">移動</span>
     </div>
     <button id="jump-btn-right" type="button">ジャンプ</button>
 
@@ -216,9 +212,9 @@
     <dialog id="guide-modal" class="glass-dark" aria-labelledby="guide-title">
       <h2 id="guide-title" class="text-lg font-bold">遊び方</h2>
       <p class="mt-1 text-sm text-slate-300">
-        <span class="keyboard-only">矢印キーまたはＷ・Ａ・Ｓ・Ｄキーで移動し、スペースキーでジャンプします。</span>
-        <span class="touch-only">左下の「移動」をドラッグし、右下の「ジャンプ」を押して跳びます。</span>
-        コートの好きな場所をなぞって指やボタンを離すと打てます。
+        画面の左半分を押したまま、動きたい方向へずらします。右下の「ジャンプ」を押すと跳びます。
+        <span class="keyboard-only">矢印キーまたはＷ・Ａ・Ｓ・Ｄキーでも移動でき、スペースキーでジャンプできます。</span>
+        画面の右半分をなぞって指やマウスボタンを離すと打てます。
         線の終点を左右にずらすとコースを狙えます。
       </p>
       <p class="mt-2 text-sm text-slate-300">黄色い印は落下地点です。足元の輪が緑になったら返球できます。</p>
@@ -827,25 +823,15 @@
     function releaseJoystick() {
       movePointer = null;
       state.player.moveX = state.player.moveZ = 0;
+      joystickBase.hidden = true;
       joystickKnob.style.transform = 'translate(-50%, -50%)';
     }
 
-    joystickBase.addEventListener('pointerdown', (event) => {
-      if (movePointer || event.button !== 0) return;
-      event.preventDefault();
-      sound.unlock();
+    function startJoystick(event, bounds) {
       movePointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      joystickBase.setPointerCapture(event.pointerId);
-    });
-
-    joystickBase.addEventListener('pointermove', (event) => {
-      if (movePointer?.id === event.pointerId) updateJoystick(event);
-    });
-
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      joystickBase.addEventListener(type, (event) => {
-        if (movePointer?.id === event.pointerId) releaseJoystick();
-      });
+      joystickBase.style.left = `${event.clientX - bounds.left}px`;
+      joystickBase.style.top = `${event.clientY - bounds.top}px`;
+      joystickBase.hidden = false;
     }
 
     function triggerJump() {
@@ -890,14 +876,14 @@
       if (step === 'MOVE') {
         tutorialStart = { x: state.player.x, z: state.player.z };
         tutorialTitle.textContent = '１／３　移動してみよう';
-        tutorialCopy.innerHTML = '<span class="keyboard-only">矢印キーかＷ・Ａ・Ｓ・Ｄキーを押します。</span><span class="touch-only">左下の「移動」を押したまま、動きたい方へずらします。</span>';
+        tutorialCopy.innerHTML = '左半分を押したまま、動きたい方向へずらします。<span class="keyboard-only">矢印キーでも移動できます。</span>';
       } else if (step === 'JUMP') {
         tutorialJumped = false;
         tutorialTitle.textContent = '２／３　ジャンプしてみよう';
         tutorialCopy.textContent = '「ジャンプ」ボタンか、スペースキーを押します。';
       } else if (step === 'SERVE') {
         tutorialTitle.textContent = '３／３　サーブしてみよう';
-        tutorialCopy.textContent = 'コートの好きな場所を、下から上へなぞって離します。';
+        tutorialCopy.textContent = '画面の右半分を、下から上へなぞって離します。';
       }
     }
 
@@ -945,7 +931,7 @@
       if (teaching) setTutorialStep('MOVE');
     });
 
-    // Court-wide strokes. The overlay renders the line without intercepting input.
+    // The start position assigns each pointer to movement or drawing until release.
     const drawCanvas = document.getElementById('draw-canvas');
     const dctx = drawCanvas.getContext('2d');
     let drawPointerId = null;
@@ -967,6 +953,7 @@
       drawCanvas.width = Math.round(viewWidth * scale);
       drawCanvas.height = Math.round(viewHeight * scale);
       dctx.setTransform(scale, 0, 0, scale, 0, 0);
+      releaseJoystick();
       clearStroke();
     }
 
@@ -995,13 +982,23 @@
     }
 
     threeCanvas.addEventListener('pointerdown', (event) => {
-      if (drawPointerId !== null || event.button !== 0) return;
+      if (event.button !== 0) return;
+      const bounds = threeCanvas.getBoundingClientRect();
+      const touchesLeft = event.clientX < bounds.left + bounds.width / 2;
+      const pointerBusy = touchesLeft ? movePointer !== null : drawPointerId !== null;
+      if (pointerBusy) return;
+
       event.preventDefault();
       document.activeElement.blur();
       sound.unlock();
-      drawPointerId = event.pointerId;
       threeCanvas.setPointerCapture(event.pointerId);
-      drawBounds = threeCanvas.getBoundingClientRect();
+      if (touchesLeft) {
+        startJoystick(event, bounds);
+        return;
+      }
+
+      drawPointerId = event.pointerId;
+      drawBounds = bounds;
       strokePoints = [];
       trailFadeTimer = 0;
       sampleStroke(event);
@@ -1009,6 +1006,10 @@
     });
 
     threeCanvas.addEventListener('pointermove', (event) => {
+      if (event.pointerId === movePointer?.id) {
+        updateJoystick(event);
+        return;
+      }
       if (event.pointerId !== drawPointerId) return;
       const samples = event.getCoalescedEvents?.();
       for (const sample of samples?.length ? samples : [event]) sampleStroke(sample);
@@ -1016,6 +1017,10 @@
     });
 
     threeCanvas.addEventListener('pointerup', (event) => {
+      if (event.pointerId === movePointer?.id) {
+        releaseJoystick();
+        return;
+      }
       if (event.pointerId !== drawPointerId) return;
       sampleStroke(event);
       drawPointerId = null;
@@ -1036,6 +1041,7 @@
 
     for (const type of ['pointercancel', 'lostpointercapture']) {
       threeCanvas.addEventListener(type, (event) => {
+        if (event.pointerId === movePointer?.id) releaseJoystick();
         if (event.pointerId === drawPointerId) clearStroke();
       });
     }
@@ -1208,7 +1214,7 @@
         state.shuttle.x = state.player.x + 0.35;
         state.shuttle.y = state.player.y + 1.04;
         state.shuttle.z = state.player.z - 0.35;
-        setStatus('画面を下から上へなぞってサーブ');
+        setStatus('画面の右半分を下から上へなぞってサーブ');
       } else {
         state.pointTimer = 1.1;
         state.shuttle.x = state.cpu.x - 0.3;
