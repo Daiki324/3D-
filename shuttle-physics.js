@@ -167,7 +167,7 @@ const ShuttlePhysics = (() => {
     return prediction;
   }
 
-  function launch(body, targetX, targetZ, angle) {
+  function launch(body, targetX, targetZ, angle, speedFactor = 1) {
     const dx = targetX - body.x;
     const dz = targetZ - body.z;
     const distance = Math.hypot(dx, dz);
@@ -193,7 +193,7 @@ const ShuttlePhysics = (() => {
       else high = speed;
     }
 
-    const speed = (low + high) / 2;
+    const speed = (low + high) / 2 * speedFactor;
     body.vx = xPerSpeed * speed;
     body.vy = yPerSpeed * speed;
     body.vz = zPerSpeed * speed;

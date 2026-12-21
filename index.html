@@ -516,6 +516,7 @@
     const RACKET_REACH = 1.52;
     const SWING_CONTACT_LEAD = 0.103;
     const RECEIVE_BUFFER = 0.24;
+    const SMASH_SPEED_FACTOR = 0.96;
     const JUMP_SPEED = 4.65;
     const JUMP_GRAVITY = 14.5;
     const CPU_JUMP_LEAD = 0.23;
@@ -1768,6 +1769,7 @@
 
       const { stroke } = hit;
       const shot = Strokes.shots[stroke.type];
+      const smash = !hit.serve && shot.animation === 'SMASH';
       const target = Strokes.trajectory(stroke, MatchRules.width(state.doubles) / 2, hit.serve);
       target.x *= facing;
       if (hit.serve) {
@@ -1786,7 +1788,7 @@
       } else {
         state.service = null;
       }
-      if (!hit.serve && shot.animation === 'SMASH') {
+      if (smash) {
         state.cameraShake = 0.06 * stroke.power;
       }
 
@@ -1798,13 +1800,13 @@
       const steepness = stroke.type === 'HALF_SMASH' ? 0.39 + stroke.power * 0.14 : 0.64 + stroke.power * 0.18;
       const angle = target.loft === null ? -descent * steepness
         : THREE.MathUtils.degToRad(target.loft);
-      const speed = launchShuttleTo(target.x, targetZ, angle);
+      const speed = launchShuttleTo(target.x, targetZ, angle, smash);
       const direction = Math.abs(target.aim) < 0.12 ? '中央' : target.aim < 0 ? '左' : '右';
       const shotLabel = hit.serve ? 'サーブ' : shot.label;
       const adjustment = hit.requestedType && hit.requestedType !== stroke.type ? '・打点に合わせて調整' : '';
       showShot(shotLabel, `${direction}・時速${speed}キロ${adjustment}`, shot.color);
       setStatus('相手の返球に備える');
-      sound.playHit(stroke.power, !hit.serve && shot.animation === 'SMASH');
+      sound.playHit(stroke.power, smash);
       updateHUD();
     }
 
@@ -1812,9 +1814,9 @@
       return ShuttlePhysics.positionAfter(state.shuttle, seconds, courtNet);
     }
 
-    function launchShuttleTo(targetX, targetZ, angle) {
+    function launchShuttleTo(targetX, targetZ, angle, smash = false) {
       const shuttle = state.shuttle;
-      const speed = ShuttlePhysics.launch(shuttle, targetX, targetZ, angle);
+      const speed = ShuttlePhysics.launch(shuttle, targetX, targetZ, angle, smash ? SMASH_SPEED_FACTOR : 1);
       shuttle.active = true;
       if (state.lastHitter === 'PLAYER') state.cpu.reactionRemaining = cpuLevels[state.cpuLevel].reaction;
       state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
@@ -2037,7 +2039,7 @@
       const angle = smash
         ? -Math.atan2(state.shuttle.y - ShuttlePhysics.floor, distance) * (entity.grounded ? 0.61 : 0.70)
         : THREE.MathUtils.degToRad(loft);
-      launchShuttleTo(x, z, angle);
+      launchShuttleTo(x, z, angle, smash);
       if (smash) setStatus(`${side === 'CPU' ? '相手' : '味方'}の${entity.grounded ? 'スマッシュ' : 'ジャンプスマッシュ'}`);
       else setStatus(side === 'CPU' ? '返球が来ます。黄色い落下地点へ移動' : '味方が返球。相手の打球に備える');
       sound.playHit(0.55, smash);
