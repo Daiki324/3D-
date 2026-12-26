@@ -101,6 +101,26 @@ test('aiming a serve does not raise its launch angle to clear the net', () => {
   assert.ok(Math.abs(highLanding.z + 4.85) < 0.02 && !highLanding.touchedNet);
 });
 
+test('net assistance lifts recoverable shots and keeps genuine net faults', () => {
+  for (const facing of [1, -1]) {
+    const start = { x: 0.25, y: 2.18, z: 4.1 * facing };
+    const strike = { ...start };
+    const targetZ = -4.65 * facing;
+    const angle = -17 * Math.PI / 180;
+    physics.launch(strike, 0.7, targetZ, angle, 0.728);
+    assert.ok(physics.forecast(strike, net).z * facing > 0);
+
+    const { landing } = physics.launchWithNetAssist(start, 0.7, targetZ, angle, 0.728, net);
+    assert.ok(landing.z * facing < 0 && !landing.belowNet);
+    assert.ok(start.vy > strike.vy && start.vy < 0);
+    assert.equal(landing.z, physics.forecast(start, net).z);
+
+    const tooLow = { x: 0.25, y: 0.29, z: 0.4 * facing };
+    const fault = physics.launchWithNetAssist(tooLow, 0.7, targetZ, Math.PI / 30, 1, net);
+    assert.ok(fault.landing.belowNet || fault.landing.z * facing >= 0);
+  }
+});
+
 test('landing prediction and frame-by-frame flight agree for both court sides', () => {
   for (const facing of [1, -1]) {
     const shuttle = { x: 0.25, y: 1.55, z: 3.2 * facing };
@@ -131,9 +151,9 @@ test('extreme aim and power can land past the painted lines', () => {
     const controlled = drive(0.7, 0.62);
     assert.equal(rules.rallyIn(controlled.x, controlled.z, doubles), true);
     for (const side of [-1, 1]) {
-      const nearLine = drive(side * 0.93, 0.62);
+      const nearLine = drive(side, 0.86);
       assert.equal(rules.rallyIn(nearLine.x, nearLine.z, doubles), true);
-      const wide = drive(side, 0.62);
+      const wide = drive(side, 1);
       assert.ok(wide.x * side > rules.width(doubles) / 2);
       assert.equal(rules.rallyIn(wide.x, wide.z, doubles), false);
     }
@@ -151,9 +171,19 @@ test('a hard clear near the back line gets a small margin', () => {
     physics.launch(body, target.x, -target.depth, target.loft * Math.PI / 180);
     return physics.forecast(body, net);
   }
-  const hard = clear(0.94);
+  const hard = clear(0.95);
   assert.equal(rules.rallyIn(hard.x, hard.z, false), true);
   assert.ok(-hard.z > 6.45);
   const fullPower = clear(1);
   assert.equal(rules.rallyIn(fullPower.x, fullPower.z, false), false);
+});
+
+test('the strength gauge and the released gesture use the same power', () => {
+  const shape = t => [{ x: 0, y: 0, t: 0 }, { x: 0, y: -85, t }];
+  const normal = strokes.analyze(shape(180), 170, false);
+  const hard = strokes.analyze(shape(95), 170, false);
+  assert.equal(strokes.gesturePower(shape(180), 170), normal.power);
+  assert.equal(strokes.gesturePower(shape(95), 170), hard.power);
+  assert.ok(normal.power < strokes.hardPower && hard.power >= strokes.hardPower);
+  assert.ok(strokes.gesturePower(shape(95), 170, 180) < hard.power);
 });

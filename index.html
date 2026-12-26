@@ -93,6 +93,24 @@
     #status-text { color: #e2e8f0; font-size: 0.82rem; }
     #last-shot { font-size: 0.78rem; font-weight: 700; }
     #last-shot-detail { color: #cbd5e1; font-weight: 500; margin-left: 0.4em; }
+    #shot-power {
+      position: absolute;
+      z-index: 10;
+      right: max(10px, var(--safe-right));
+      bottom: max(10px, var(--safe-bottom));
+      width: min(162px, calc(46% - var(--safe-right)));
+      padding: 5px 8px 7px;
+      border-radius: 9px;
+      font-size: 0.72rem;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .power-caption { display: flex; justify-content: space-between; gap: 4px; margin-bottom: 4px; }
+    .power-track { position: relative; height: 5px; overflow: hidden; border-radius: 3px; background: #334155; }
+    .power-track::after { position: absolute; inset: 0 auto 0 var(--hard-power); width: 1px; background: #f8fafc; content: ''; }
+    #power-fill { display: block; height: 100%; width: var(--power, 0%); background: #7dd3fc; }
+    #shot-power[data-hard] #power-fill { background: #fb923c; }
+    #shot-power[data-hard] #power-value { color: #fdba74; }
     .hud-actions { display: flex; gap: 5px; pointer-events: auto; }
     .game-button {
       padding: 6px 9px;
@@ -267,6 +285,11 @@
       </nav>
     </header>
 
+    <div id="shot-power" class="glass-dark" role="meter" aria-labelledby="power-label"
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="power-caption"><span id="power-label">強さ</span><span id="power-value" aria-hidden="true">0%</span></div>
+      <div class="power-track" aria-hidden="true"><span id="power-fill"></span></div>
+    </div>
     <div id="joystick-base" aria-hidden="true" hidden>
       <span id="joystick-knob">移動</span>
     </div>
@@ -311,6 +334,7 @@
         画面の右半分をなぞって指やマウスボタンを離すと打てます。
         線を右寄りに描くとフォア、左寄りに描くとバックで打ちます。球が届かないときもラケットを振れます。
       </p>
+      <p class="mt-2 text-sm text-slate-300">右下の強さゲージは、なぞる速さに合わせて動きます。オレンジの強打域ではアウトに注意してください。</p>
       <p class="mt-2 text-sm text-slate-300">落下予測はコート内が黄色、コート外が赤です。足元の輪が緑ならその場で返球でき、オレンジなら2歩まで踏み込んで届きます。</p>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
         <div><dt class="font-bold text-amber-300">ジャンプスマッシュ</dt><dd>ジャンプ中に長く速く上へ。線を少し傾けて左右を狙えます。</dd></div>
@@ -1526,11 +1550,16 @@
     // The start position assigns each pointer to movement or drawing until release.
     const drawCanvas = document.getElementById('draw-canvas');
     const dctx = drawCanvas.getContext('2d');
+    const powerMeter = document.getElementById('shot-power');
+    const powerValue = document.getElementById('power-value');
+    powerMeter.style.setProperty('--hard-power', `${Strokes.hardPower * 100}%`);
+    let displayedPower = 0;
     let drawPointerId = null;
     let strokePoints = [];
     let trailFadeTimer = 0;
     let trailColor = '#38bdf8';
     let drawBounds;
+    let gestureSize;
     let viewWidth;
     let viewHeight;
     let viewLeft;
@@ -1540,6 +1569,16 @@
     let resizeFrame = 0;
     const visibleViewport = window.visualViewport;
     const trailDuration = 0.25;
+
+    function showPower(power) {
+      const percent = Math.floor(power * 100);
+      if (percent === displayedPower) return;
+      displayedPower = percent;
+      powerValue.textContent = `${percent}%`;
+      powerMeter.style.setProperty('--power', `${percent}%`);
+      powerMeter.setAttribute('aria-valuenow', percent);
+      powerMeter.toggleAttribute('data-hard', power >= Strokes.hardPower);
+    }
 
     function resizeCourt() {
       resizeFrame = 0;
@@ -1627,8 +1666,10 @@
 
       drawPointerId = event.pointerId;
       drawBounds = bounds;
+      gestureSize = THREE.MathUtils.clamp(Math.min(bounds.width, bounds.height) * 0.46, 145, 290);
       strokePoints = [];
       trailFadeTimer = 0;
+      showPower(0);
       sampleStroke(event);
       renderStrokeTrail();
     });
@@ -1641,6 +1682,7 @@
       if (event.pointerId !== drawPointerId) return;
       const samples = event.getCoalescedEvents?.();
       for (const sample of samples?.length ? samples : [event]) sampleStroke(sample);
+      showPower(Strokes.gesturePower(strokePoints, gestureSize));
       renderStrokeTrail();
     });
 
@@ -1652,8 +1694,8 @@
       if (event.pointerId !== drawPointerId) return;
       sampleStroke(event);
       drawPointerId = null;
-      const gestureSize = THREE.MathUtils.clamp(Math.min(drawBounds.width, drawBounds.height) * 0.46, 145, 290);
       const stroke = Strokes.analyze(strokePoints, gestureSize, !state.player.grounded);
+      showPower(stroke?.power ?? 0);
       trailFadeTimer = trailDuration;
       trailColor = stroke ? Strokes.shots[stroke.type].color : '#94a3b8';
       renderStrokeTrail(trailColor);
@@ -1664,6 +1706,7 @@
     });
 
     function clearStroke() {
+      if (drawPointerId !== null) showPower(0);
       drawPointerId = null;
       trailFadeTimer = 0;
       strokePoints = [];
@@ -1886,7 +1929,8 @@
       const { stroke } = hit;
       const shot = Strokes.shots[stroke.type];
       const smash = !hit.serve && shot.animation === 'SMASH';
-      const target = Strokes.trajectory(stroke, MatchRules.width(state.doubles) / 2, hit.serve);
+      const halfWidth = MatchRules.width(state.doubles) / 2;
+      const target = Strokes.trajectory(stroke, halfWidth, hit.serve);
       target.x *= facing;
       if (hit.serve) {
         startServiceFlight();
@@ -1898,9 +1942,13 @@
         state.shuttle.x = player.x + facing * 0.28;
         state.shuttle.y = player.y + 1.04;
         state.shuttle.z = player.z - facing * 0.4;
-        target.depth = shot.animation === 'DROP' ? 2.47 : 4.85 + stroke.power * 0.65;
-        target.loft = shot.animation === 'DROP' ? 42 - stroke.power * 6 : 38 - stroke.power * 5;
-        if (state.service && Math.abs(stroke.aim) < 0.18) target.x = -state.service.xSign * 1.15;
+        const short = shot.animation === 'DROP';
+        const diagonal = -MatchRules.serviceSide(state.server, pointsFor(state.server));
+        const aimAcross = stroke.aim * facing * diagonal;
+        const overhit = Strokes.excessPower(stroke.power);
+        target.x = diagonal * (halfWidth * (0.50 + 0.35 * aimAcross) + 0.68 * overhit * Math.max(0, aimAcross));
+        target.depth = short ? 2.47 : 3.85 + stroke.power * 1.05 + overhit * 1.35;
+        target.loft = short ? 46 - stroke.power * 5 : 40 - stroke.power * 5;
       } else {
         state.service = null;
       }
@@ -1933,10 +1981,11 @@
 
     function launchShuttleTo(targetX, targetZ, angle, smash = false) {
       const shuttle = state.shuttle;
-      const speed = ShuttlePhysics.launch(shuttle, targetX, targetZ, angle, smash ? SMASH_SPEED_FACTOR : 1);
+      const { speed, landing } = ShuttlePhysics.launchWithNetAssist(shuttle, targetX, targetZ, angle,
+        smash ? SMASH_SPEED_FACTOR : 1, courtNet);
       shuttle.active = true;
       if (state.lastHitter === 'PLAYER') state.cpu.reactionRemaining = cpuLevels[state.cpuLevel].reaction;
-      state.landing = ShuttlePhysics.forecast(shuttle, courtNet);
+      state.landing = landing;
       return Math.round(speed * 3.6);
     }
 
@@ -2185,6 +2234,7 @@
 
       const input = localMovement();
       const now = performance.now();
+      if (drawPointerId !== null) showPower(Strokes.gesturePower(strokePoints, gestureSize, now));
       if (friendLink.role === 'guest') {
         stepGuest(input, dt, now);
         renderFrame(dt);

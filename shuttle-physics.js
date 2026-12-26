@@ -202,5 +202,28 @@ const ShuttlePhysics = (() => {
     return Math.hypot(body.vx, body.vy, body.vz);
   }
 
-  return { floor, makeNet, launch, advance, forecast, positionAfter };
+  function launchWithNetAssist(body, targetX, targetZ, angle, speedFactor, net) {
+    const speed = launch(body, targetX, targetZ, angle, speedFactor);
+    const landing = forecast(body, net);
+    const reachesOtherSide = spot => spot.z * targetZ > 0 && !spot.belowNet;
+    if (reachesOtherSide(landing)) return { speed, landing };
+
+    // Rescue marginal shots at launch so the net and the landing marker share one flight.
+    const trial = { ...body };
+    const maxAngle = angle < 0 ? Math.max(angle, -Math.PI / 180) : Math.PI * 0.37;
+    for (const lift of [5, 10, 15]) {
+      const adjusted = Math.min(maxAngle, angle + lift * Math.PI / 180);
+      if (adjusted <= angle) break;
+      const adjustedSpeed = launch(trial, targetX, targetZ, adjusted, speedFactor);
+      const adjustedLanding = forecast(trial, net);
+      if (reachesOtherSide(adjustedLanding)) {
+        Object.assign(body, trial);
+        return { speed: adjustedSpeed, landing: adjustedLanding };
+      }
+      if (adjusted === maxAngle) break;
+    }
+    return { speed, landing };
+  }
+
+  return { floor, makeNet, launch, launchWithNetAssist, advance, forecast, positionAfter };
 })();
